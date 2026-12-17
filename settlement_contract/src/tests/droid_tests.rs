@@ -97,3 +97,32 @@ fn store_payment_reference_rejects_zero_reference_before_auth_and_paused() {
         SettlementError::InvalidPaymentReference.into()
     );
 }
+
+#[test]
+fn get_capabilities_consistent_before_after_init_and_paused() {
+    let env = Env::default();
+    let contract_id = env.register_contract(None, crate::SettlementContract);
+    let client = crate::SettlementContractClient::new(&env, &contract_id);
+
+    let before_init = client.get_capabilities();
+    assert_eq!(before_init.len() as usize, crate::CAPABILITY_FLAGS.len());
+    for flag in crate::CAPABILITY_FLAGS {
+        assert_eq!(before_init.get(Symbol::new(&env, flag)), Some(true));
+    }
+
+    let deployer = Address::generate(&env);
+    let admin = Address::generate(&env);
+    let admins = soroban_sdk::vec![&env, admin];
+    let gov = Address::generate(&env);
+    let recovery = Address::generate(&env);
+
+    env.mock_all_auths();
+    client.init(&deployer, &admins, &1u32, &gov, &recovery);
+
+    let after_init = client.get_capabilities();
+    assert_eq!(after_init, before_init);
+
+    client.pause(&admins, &0);
+    let while_paused = client.get_capabilities();
+    assert_eq!(while_paused, before_init);
+}
