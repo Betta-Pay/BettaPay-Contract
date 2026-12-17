@@ -50,6 +50,12 @@ fn validate_rule_bounds(env: &Env, rule: &SettlementRule) {
     }
 }
 
+/// Shared rule validation path for direct and timelocked rule setters.
+pub(crate) fn validate_settlement_rule(env: &Env, rule: &SettlementRule) {
+    validate_rule_bounds(env, rule);
+    validate_fee_against_governance(env, rule);
+}
+
 #[contractimpl]
 impl SettlementContract {
     pub fn set_settlement_rule(
@@ -67,13 +73,7 @@ impl SettlementContract {
         if !is_merchant_registered_and_bump_ttl(&env, merchant.clone()) {
             panic_with_error!(&env, SettlementError::MerchantMissing);
         }
-        validate_rule_bounds(&env, &rule);
-
-        // Local range checks run before the cross-contract governance ceiling
-        // check (issue #799): they're free, so obviously invalid input is
-        // rejected without paying for a round-trip into the governance
-        // contract first.
-        validate_fee_against_governance(&env, &rule);
+        validate_settlement_rule(&env, &rule);
 
         let prev = env
             .storage()
@@ -123,32 +123,7 @@ impl SettlementContract {
         assert_admin_and_not_paused(&env, &signers);
         let admin = signers.get(0).unwrap();
 
-        if new_rule.platform_fee_bps > BPS_DENOMINATOR || new_rule.network_fee_bps > BPS_DENOMINATOR
-        {
-            panic_with_error!(&env, SettlementError::InvalidFeeBps);
-        }
-        if new_rule.platform_fee_bps < MIN_FEE_BPS || new_rule.network_fee_bps < MIN_FEE_BPS {
-            panic_with_error!(&env, SettlementError::InvalidFeeBps);
-        }
-        if new_rule.platform_fee_bps > MAX_FEE_BPS || new_rule.network_fee_bps > MAX_FEE_BPS {
-            panic_with_error!(&env, SettlementError::InvalidFeeBps);
-        }
-        if new_rule
-            .platform_fee_bps
-            .checked_add(new_rule.network_fee_bps)
-            .is_none_or(|sum| sum > BPS_DENOMINATOR)
-        {
-            panic_with_error!(&env, SettlementError::InvalidFeeBps);
-        }
-        if new_rule.settlement_delay_ledger > MAX_SETTLEMENT_DELAY_LEDGER {
-            panic_with_error!(&env, SettlementError::InvalidSettlementDelay);
-        }
-
-        // Local range checks run before the cross-contract governance ceiling
-        // check (issue #803): they're free, so obviously invalid input is
-        // rejected without paying for a round-trip into the governance
-        // contract first.
-        validate_fee_against_governance(&env, &new_rule);
+        validate_settlement_rule(&env, &new_rule);
 
         let prev = env
             .storage()

@@ -18,13 +18,14 @@ use crate::policy::{
     RULE_TTL_THRESHOLD, SCHEDULED_OP_TTL_BUMP, SCHEDULED_OP_TTL_THRESHOLD,
     SUPPORTED_INTERFACE_VERSION,
 };
+use crate::settlement::validate_settlement_rule;
 use crate::storage::{
     assert_admin_and_not_paused, assert_governance_reachable, assert_not_paused,
     is_merchant_registered_and_bump_ttl, is_merchant_registered_internal, read_admin, read_admins,
     read_fallback_rule, read_governance, read_optional_admins, read_pending_recovery,
     read_recovery_address, read_rule_or_default, read_schema_version, read_threshold,
-    validate_admins_and_threshold, validate_fee_against_governance, validate_governance,
-    validate_nonzero_address, verify_admin_auth, write_admins,
+    validate_admins_and_threshold, validate_governance, validate_nonzero_address,
+    verify_admin_auth, write_admins,
 };
 use crate::types::{DataKey, Operation, ScheduledOp, SettlementRule};
 use crate::{SettlementContract, SettlementContractClient};
@@ -952,26 +953,10 @@ impl SettlementContract {
     ) {
         assert_not_paused(env);
 
-        validate_fee_against_governance(env, &rule);
-
         if !is_merchant_registered_and_bump_ttl(env, merchant.clone()) {
             panic_with_error!(env, SettlementError::MerchantMissing);
         }
-        if rule.platform_fee_bps > BPS_DENOMINATOR || rule.network_fee_bps > BPS_DENOMINATOR {
-            panic_with_error!(env, SettlementError::InvalidFeeBps);
-        }
-        if rule.platform_fee_bps < MIN_FEE_BPS || rule.network_fee_bps < MIN_FEE_BPS {
-            panic_with_error!(env, SettlementError::InvalidFeeBps);
-        }
-        if rule.platform_fee_bps > MAX_FEE_BPS || rule.network_fee_bps > MAX_FEE_BPS {
-            panic_with_error!(env, SettlementError::InvalidFeeBps);
-        }
-        if rule.platform_fee_bps + rule.network_fee_bps > BPS_DENOMINATOR {
-            panic_with_error!(env, SettlementError::InvalidFeeBps);
-        }
-        if rule.settlement_delay_ledger > MAX_SETTLEMENT_DELAY_LEDGER {
-            panic_with_error!(env, SettlementError::InvalidSettlementDelay);
-        }
+        validate_settlement_rule(env, &rule);
 
         let prev = env
             .storage()
@@ -1020,24 +1005,7 @@ impl SettlementContract {
     fn _set_default_rule(env: &Env, executor: &Address, new_rule: SettlementRule) {
         assert_not_paused(env);
 
-        validate_fee_against_governance(env, &new_rule);
-
-        if new_rule.platform_fee_bps > BPS_DENOMINATOR || new_rule.network_fee_bps > BPS_DENOMINATOR
-        {
-            panic_with_error!(env, SettlementError::InvalidFeeBps);
-        }
-        if new_rule.platform_fee_bps < MIN_FEE_BPS || new_rule.network_fee_bps < MIN_FEE_BPS {
-            panic_with_error!(env, SettlementError::InvalidFeeBps);
-        }
-        if new_rule.platform_fee_bps > MAX_FEE_BPS || new_rule.network_fee_bps > MAX_FEE_BPS {
-            panic_with_error!(env, SettlementError::InvalidFeeBps);
-        }
-        if new_rule.platform_fee_bps + new_rule.network_fee_bps > BPS_DENOMINATOR {
-            panic_with_error!(env, SettlementError::InvalidFeeBps);
-        }
-        if new_rule.settlement_delay_ledger > MAX_SETTLEMENT_DELAY_LEDGER {
-            panic_with_error!(env, SettlementError::InvalidSettlementDelay);
-        }
+        validate_settlement_rule(env, &new_rule);
 
         let prev = env
             .storage()
