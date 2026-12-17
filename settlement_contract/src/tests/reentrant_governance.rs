@@ -37,3 +37,33 @@ impl ReentrantGovernance {
         None
     }
 }
+
+#[test]
+fn reentrant_governance_init_fails_without_partial_state() {
+    let env = Env::default();
+    env.mock_all_auths();
+
+    let settlement_id = env.register_contract(None, crate::SettlementContract);
+    let gov_id = env.register_contract(None, ReentrantGovernance);
+
+    env.as_contract(&gov_id, || {
+        stash_target(&env, &settlement_id);
+    });
+
+    let client = SettlementContractClient::new(&env, &settlement_id);
+    let deployer = Address::generate(&env);
+    let admin = Address::generate(&env);
+    let admins = soroban_sdk::vec![&env, admin];
+    let recovery = Address::generate(&env);
+
+    let res = client.try_init(&deployer, &admins, &1u32, &gov_id, &recovery);
+    assert!(res.is_err(), "reentrant governance call must be rejected");
+
+    let initialized = env.as_contract(&settlement_id, || {
+        env.storage().instance().has(&DataKey::InitInProgress)
+    });
+    assert!(
+        !initialized,
+        "failed reentrant init must not leave InitInProgress marker"
+    );
+}
