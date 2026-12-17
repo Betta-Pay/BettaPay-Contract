@@ -209,3 +209,24 @@ fn cancel_all_empty_and_unscheduled_ops_preserve_pending_count() {
     assert_eq!(client.cancel_all(&admins, &mixed), 1);
     assert_eq!(client.get_pending_operation_count(), 0);
 }
+
+#[test]
+fn get_payment_count_rejects_other_merchant_and_handles_orphaned_merchant() {
+    let (env, client, admins, merchant) = setup();
+    let other_merchant = Address::generate(&env);
+    client.register_merchant(&admins, &merchant);
+    client.register_merchant(&admins, &other_merchant);
+
+    let ref1 = BytesN::from_array(&env, &[9; 32]);
+    client.store_payment_reference(&merchant, &ref1, &1_500);
+
+    // Another registered merchant cannot query `merchant`'s payment count
+    let other_signers = soroban_sdk::vec![&env, other_merchant.clone()];
+    assert!(client
+        .try_get_payment_count(&merchant, &other_signers)
+        .is_err());
+
+    // Deregistering (orphaning) the merchant preserves safe count lookup for admins
+    client.unregister_merchant(&admins, &merchant);
+    assert_eq!(client.get_payment_count(&merchant, &admins), 1);
+}
