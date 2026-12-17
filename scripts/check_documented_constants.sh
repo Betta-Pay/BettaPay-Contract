@@ -2,6 +2,9 @@
 # BettaPay — Documentation value drift check
 # Keeps the documented contract limits aligned with their source constants.
 
+# Backticks in the single-quoted patterns are literal Markdown.
+# shellcheck disable=SC2016
+
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

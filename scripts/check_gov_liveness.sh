@@ -8,7 +8,6 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-ROOT_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 
 # shellcheck source=lib/common.sh
 if [ -f "${SCRIPT_DIR}/lib/common.sh" ]; then
@@ -17,6 +16,7 @@ else
   # Minimal fallback logging if common.sh is unavailable
   log_info() { echo "[INFO] $1"; }
   log_success() { echo "[SUCCESS] $1"; }
+  # shellcheck disable=SC2317
   log_warn() { echo "[WARNING] $1"; }
   log_error() { echo "[ERROR] $1" >&2; }
 fi
