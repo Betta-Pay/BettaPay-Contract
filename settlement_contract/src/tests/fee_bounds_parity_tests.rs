@@ -142,3 +142,32 @@ fn governance_and_settlement_verdicts_match_at_each_boundary() {
         );
     }
 }
+
+#[test]
+fn store_payment_reference_rejects_small_and_overflow_amounts() {
+    let (env, client, admins, merchant) = super::setup();
+    client.register_merchant(&admins, &merchant);
+
+    for bad_amount in [0i128, -500i128] {
+        let r = soroban_sdk::BytesN::from_array(&env, &[(bad_amount.abs() as u8).saturating_add(10); 32]);
+        assert!(matches!(
+            client.try_store_payment_reference(&merchant, &r, &bad_amount),
+            Err(Ok(error))
+                if error == soroban_sdk::Error::from_contract_error(crate::errors::SettlementError::AmountTooSmall as u32)
+        ));
+    }
+
+    let overflow_ref = soroban_sdk::BytesN::from_array(&env, &[42; 32]);
+    assert!(matches!(
+        client.try_store_payment_reference(&merchant, &overflow_ref, &i128::MAX),
+        Err(Ok(error))
+            if error == soroban_sdk::Error::from_contract_error(crate::errors::SettlementError::AmountOverflow as u32)
+    ));
+    assert_eq!(
+        client.get_payment_count(&merchant, &soroban_sdk::vec![&env]),
+        0
+    );
+    assert!(client
+        .get_payment_reference(&merchant, &overflow_ref, &soroban_sdk::vec![&env])
+        .is_none());
+}
