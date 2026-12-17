@@ -100,6 +100,21 @@ assert_reason_code() {
   fi
 }
 
+# Call a read-only entry point and print the reply without quotes or spaces.
+# Uses SOROBAN_SOURCE, SOROBAN_RPC_URL and SOROBAN_NETWORK_PASSPHRASE.
+# Usage: invoke_view CONTRACT_ID FUNCTION
+invoke_view() {
+  local reply
+  reply="$(soroban contract invoke \
+    --id "$1" \
+    --source-account "$SOROBAN_SOURCE" \
+    --rpc-url "$SOROBAN_RPC_URL" \
+    --network-passphrase "$SOROBAN_NETWORK_PASSPHRASE" \
+    -- \
+    "$2")" || return 1
+  printf '%s' "$reply" | tr -d '"[:space:]'
+}
+
 # Invoke a contract's multisig-aware init entry point. Keeping the shared flags
 # here prevents deployment scripts from drifting from the contract interface.
 # Usage: invoke_contract_init CONTRACT_ID SOURCE DEPLOYER ADMINS THRESHOLD [EXTRA_INIT_ARGS...]

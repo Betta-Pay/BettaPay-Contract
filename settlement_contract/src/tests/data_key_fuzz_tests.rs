@@ -2,8 +2,6 @@
 //!
 //! Run with `cargo test -p settlement_contract data_key_decode`.
 
-use alloc::format;
-use alloc::string::String;
 use alloc::vec;
 use alloc::vec::Vec;
 use std::panic::{catch_unwind, AssertUnwindSafe};
@@ -43,13 +41,7 @@ fn assert_decode_does_not_panic(input: &[u8]) {
     match result {
         Ok(Ok(_)) => {}
         Ok(Err(_)) => {} // Malformed encodings are ordinary decode failures.
-        Err(_) => panic!(
-            "DataKey XDR decode panicked for input 0x{}",
-            input
-                .iter()
-                .map(|byte| format!("{byte:02x}"))
-                .collect::<String>()
-        ),
+        Err(_) => panic!("DataKey XDR decode panicked for input {input:02x?}"),
     }
 }
 
