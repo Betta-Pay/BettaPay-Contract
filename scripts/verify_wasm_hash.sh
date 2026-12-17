@@ -37,6 +37,7 @@ cd "$ROOT_DIR"
 
 CONTRACT_ID=""
 WASM_PATH=""
+OPTIMIZE_WASM=0
 SOROBAN_RPC_URL="${SOROBAN_RPC_URL:-https://soroban-testnet.stellar.org}"
 SOROBAN_NETWORK_PASSPHRASE="${SOROBAN_NETWORK_PASSPHRASE:-Test SDF Network ; September 2015}"
 
@@ -58,6 +59,8 @@ while [[ $# -gt 0 ]]; do
       require_arg "$1" "$#" 2; CONTRACT_ID="$2"; shift 2 ;;
     -w|--wasm)
       require_arg "$1" "$#" 2; WASM_PATH="$2"; shift 2 ;;
+    --optimize)
+      OPTIMIZE_WASM=1; shift ;;
     -r|--rpc-url)
       require_arg "$1" "$#" 2; SOROBAN_RPC_URL="$2"; shift 2 ;;
     -p|--network-passphrase)
@@ -99,6 +102,23 @@ if [ -z "$WASM_PATH" ]; then
 fi
 
 assert_file_exists "$WASM_PATH"
+
+if [ "$OPTIMIZE_WASM" -eq 1 ]; then
+  if command -v stellar >/dev/null 2>&1; then
+    stellar contract optimize --wasm "$WASM_PATH" --wasm-out "$WASM_PATH"
+  elif command -v soroban >/dev/null 2>&1; then
+    soroban contract optimize --wasm "$WASM_PATH" --optimized-wasm "$WASM_PATH"
+  elif command -v wasm-opt >/dev/null 2>&1; then
+    wasm-opt -Oz "$WASM_PATH" -o "$WASM_PATH"
+  fi
+fi
+
+if [[ "$OSTYPE" == "darwin"* ]]; then
+  WASM_BYTES=$(stat -f "%z" "$WASM_PATH")
+else
+  WASM_BYTES=$(stat -c "%s" "$WASM_PATH")
+fi
+log_info "Wasm size: ${WASM_BYTES} bytes (Soroban optimal <= 65536, max <= 131072)"
 
 sha256_of() {
   if command -v sha256sum >/dev/null 2>&1; then

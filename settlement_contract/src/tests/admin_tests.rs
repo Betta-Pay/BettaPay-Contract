@@ -2626,3 +2626,23 @@ fn zero_address_and_empty_string_validation_tests() {
         "empty string must fail Address conversion before contract invocation"
     );
 }
+
+#[test]
+fn settlement_migrate_idempotency_and_paused_rejection() {
+    let (env, client, admins, _merchant) = setup();
+
+    client.pause(&admins, &0);
+    assert_eq!(
+        client.try_migrate(&admins).unwrap_err().unwrap(),
+        SettlementError::Paused.into()
+    );
+    client.unpause(&admins);
+
+    client.migrate(&admins);
+    client.migrate(&admins);
+
+    let stored_version: Option<u32> = env.as_contract(&client.address, || {
+        env.storage().instance().get(&DataKey::SchemaVersion)
+    });
+    assert_eq!(stored_version, Some(CURRENT_SCHEMA_VERSION));
+}
