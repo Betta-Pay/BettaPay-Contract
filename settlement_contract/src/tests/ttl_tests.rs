@@ -988,3 +988,39 @@ fn reregistration_falls_back_to_default_rule_not_old_merchant_rule() {
     assert_eq!(record.network_fee_bps, default_rule.network_fee_bps);
     assert!(!has_rule(), "no stale rule written by the payment path");
 }
+
+#[test]
+fn get_settlement_rule_no_bump_does_not_extend_ttl() {
+    let (env, client, admins, merchant) = setup();
+    client.register_merchant(&admins, &merchant);
+    client.set_settlement_rule(&admins, &merchant, &make_rule(200, 50, 1));
+
+    let rule_key = DataKey::Rule(merchant.clone());
+    let initial_ttl = env.as_contract(&client.address, || {
+        env.storage().persistent().get_ttl(&rule_key)
+    });
+    let target_seq = env.ledger().sequence() + initial_ttl.saturating_sub(1_000);
+    env.ledger().set_sequence_number(target_seq);
+
+    let ttl_before = env.as_contract(&client.address, || {
+        env.storage().persistent().get_ttl(&rule_key)
+    });
+
+    assert!(client.get_settlement_rule_no_bump(&merchant).is_some());
+    let ttl_after_no_bump = env.as_contract(&client.address, || {
+        env.storage().persistent().get_ttl(&rule_key)
+    });
+    assert_eq!(
+        ttl_after_no_bump, ttl_before,
+        "get_settlement_rule_no_bump must not extend persistent TTL"
+    );
+
+    assert!(client.get_settlement_rule(&merchant).is_some());
+    let ttl_after_bump = env.as_contract(&client.address, || {
+        env.storage().persistent().get_ttl(&rule_key)
+    });
+    assert!(
+        ttl_after_bump > ttl_before,
+        "standard get_settlement_rule must extend persistent TTL"
+    );
+}
