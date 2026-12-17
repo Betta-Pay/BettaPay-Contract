@@ -672,7 +672,7 @@ impl SettlementContract {
     /// `(Symbol("payments_pruned"), merchant)` and data
     /// `(admin, removed_count)`, where `removed_count` is the number of
     /// records actually deleted. A no-op batch (empty `refs`, or none of them
-    /// stored) emits nothing, matching [`prune_payment`](Self::prune_payment)'s
+    /// stored) emits nothing, matching `prune_payment`'s
     /// silent missing-record path, so indexers never observe an empty prune.
     /// There are no accounting or refund side effects.
     ///
@@ -856,7 +856,7 @@ impl SettlementContract {
     }
 
     /// Returns the number of payment records currently stored for `merchant`,
-    /// matching [`MAX_PAYMENTS_PER_MERCHANT`](crate::policy::MAX_PAYMENTS_PER_MERCHANT)
+    /// matching [`MAX_PAYMENTS_PER_MERCHANT`]
     /// usage (issue #980).
     ///
     /// Enforces the same read authorization as `get_payments`: pass an

@@ -80,6 +80,8 @@ pattern_matches_a_real_path() {
   local f
   while IFS= read -r f; do
     [ -z "$f" ] && continue
+    # $glob is a CODEOWNERS pattern: it must stay unquoted so [[ == ]] glob-matches.
+    # shellcheck disable=SC2053
     if [[ "$f" == $glob ]] || [[ "$f" == "$p" ]]; then
       return 0
     fi

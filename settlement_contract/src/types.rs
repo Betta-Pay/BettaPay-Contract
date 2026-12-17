@@ -77,7 +77,7 @@ pub struct PaymentsPage {
 pub struct PaymentRecord {
     /// The merchant the payment belongs to.
     ///
-    /// Payments are keyed by `(merchant, reference)` (see [`DataKey::Payment`])
+    /// Payments are keyed by `(merchant, reference)` (see `DataKey::Payment`)
     /// and this field makes the ownership explicit on every record so callers
     /// and indexers never have to infer it from the storage key.
     pub merchant: Address,
@@ -125,7 +125,7 @@ pub struct PaymentRecord {
 /// **not** part of the governance fee config. These are per-merchant or
 /// admin-configured operational concerns, not protocol-wide governance
 /// policy. When a governance rule is resolved in
-/// [`read_governance_fee_rule`][crate::storage::read_governance_fee_rule],
+/// `crate::storage::read_governance_fee_rule`,
 /// `settlement_delay_ledger` is fixed at `0` (immediate settlement) and
 /// `auto_settle` is fixed at `false` (no automatic settlement). This
 /// matches the bootstrap default. If protocol-level settlement timing

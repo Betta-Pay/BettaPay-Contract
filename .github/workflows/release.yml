@@ -1,0 +1,91 @@
+# Release
+#
+# On a version tag (v1.2.3, v1.2.3-rc.1, ...): build the optimized wasm32
+# contracts exactly as `make optimize` does, write SHA256SUMS for them, and
+# attach both to the GitHub release for that tag.
+#
+# Verify a download with:
+#   sha256sum -c SHA256SUMS
+# and an on-chain deployment with:
+#   bash scripts/verify_wasm_hash.sh --contract-id C... --wasm <file>_opt.wasm
+
+name: Release
+
+on:
+  push:
+    tags: [ 'v*' ]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_NET_RETRY: 10
+  RUSTUP_MAX_RETRIES: 10
+
+jobs:
+  release:
+    name: Build and publish release assets
+    runs-on: ubuntu-latest
+    permissions:
+      # Needed to create the release and upload assets.
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.85.0"
+          targets: wasm32-unknown-unknown
+
+      # Release builds stay cold on purpose: no rust-cache restore, so the
+      # published artifacts never depend on a cached target/ directory.
+
+      - name: Install Soroban CLI (version pinned in Makefile)
+        run: make install_soroban
+
+      - name: Build optimized wasm32 contracts
+        run: make optimize
+
+      - name: Check Wasm binary sizes
+        run: bash scripts/check_wasm_size.sh
+
+      - name: Generate SHA256SUMS
+        working-directory: target/optimized
+        run: |
+          shopt -s nullglob
+          wasm=( *.wasm )
+          if [ "${#wasm[@]}" -eq 0 ]; then
+            echo "::error::make optimize produced no .wasm files"
+            exit 1
+          fi
+          sha256sum "${wasm[@]}" > SHA256SUMS
+          sha256sum -c SHA256SUMS
+          {
+            echo "### Release artifacts (${GITHUB_REF_NAME})"
+            echo '```'
+            cat SHA256SUMS
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Publish release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        working-directory: target/optimized
+        run: |
+          # Re-running the workflow for the same tag replaces the assets
+          # instead of failing on an existing release.
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" ./*.wasm SHA256SUMS --clobber
+          else
+            prerelease=()
+            case "$TAG" in *-*) prerelease=(--prerelease) ;; esac
+            gh release create "$TAG" ./*.wasm SHA256SUMS \
+              --verify-tag --generate-notes --title "$TAG" "${prerelease[@]}"
+          fi
