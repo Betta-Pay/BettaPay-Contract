@@ -1208,7 +1208,11 @@ mod min_payment_gov {
 fn settlement_with_min_payment(
     env: &Env,
     min_payment: i128,
-) -> (SettlementContractClient<'_>, soroban_sdk::Vec<Address>, Address) {
+) -> (
+    SettlementContractClient<'_>,
+    soroban_sdk::Vec<Address>,
+    Address,
+) {
     use min_payment_gov::{MinPaymentGovernance, MinPaymentGovernanceClient};
 
     let gov_id = env.register_contract(None, MinPaymentGovernance);

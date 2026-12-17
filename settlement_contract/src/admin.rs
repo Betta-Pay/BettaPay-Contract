@@ -3,10 +3,7 @@ use soroban_sdk::{contractimpl, panic_with_error, Address, BytesN, Env, Map, Sym
 
 use bettapay_common::upgrade::probe_supports_interface;
 use bettapay_common::{
-    constants::{
-        BPS_DENOMINATOR, MAX_FEE_BPS, MAX_PAUSE_REASON, MIN_FEE_BPS, RECOVERY_DELAY_SECONDS,
-        TTL_BUMP_LEDGERS,
-    },
+    constants::{MAX_PAUSE_REASON, RECOVERY_DELAY_SECONDS, TTL_BUMP_LEDGERS},
     events::{self, AdminTransferred, PendingRecovery},
     storage::{self, CommonDataKey},
 };
@@ -14,11 +11,10 @@ use bettapay_common::{
 use crate::errors::SettlementError;
 use crate::policy::{
     BOOTSTRAP_DEFAULT_RULE, CURRENT_SCHEMA_VERSION, MAX_CANCEL_ALL_BATCH,
-    MAX_SCHEDULED_OPERATION_PAYLOAD_LEN, MAX_SETTLEMENT_DELAY_LEDGER, MAX_TIMELOCK_DELAY_SECONDS,
-    MERCHANT_TTL_BUMP, MERCHANT_TTL_THRESHOLD, MIN_TIMELOCK_DELAY_SECONDS,
-    READ_INSTANCE_TTL_BUMP, READ_INSTANCE_TTL_THRESHOLD, RULE_TTL_BUMP,
-    RULE_TTL_THRESHOLD, SCHEDULED_OP_TTL_BUMP, SCHEDULED_OP_TTL_THRESHOLD,
-    SUPPORTED_INTERFACE_VERSION,
+    MAX_SCHEDULED_OPERATION_PAYLOAD_LEN, MAX_TIMELOCK_DELAY_SECONDS, MERCHANT_TTL_BUMP,
+    MERCHANT_TTL_THRESHOLD, MIN_TIMELOCK_DELAY_SECONDS, READ_INSTANCE_TTL_BUMP,
+    READ_INSTANCE_TTL_THRESHOLD, RULE_TTL_BUMP, RULE_TTL_THRESHOLD, SCHEDULED_OP_TTL_BUMP,
+    SCHEDULED_OP_TTL_THRESHOLD, SUPPORTED_INTERFACE_VERSION,
 };
 use crate::settlement::validate_rule_bounds;
 use crate::storage::{
@@ -370,7 +366,11 @@ impl SettlementContract {
         if new_recovery == read_recovery_address(&env) {
             panic_with_error!(&env, SettlementError::InvalidRecoveryAddress);
         }
-        if env.storage().instance().has(&CommonDataKey::PendingRecovery) {
+        if env
+            .storage()
+            .instance()
+            .has(&CommonDataKey::PendingRecovery)
+        {
             panic_with_error!(&env, SettlementError::RecoveryDelayActive);
         }
         env.storage()
@@ -1312,6 +1312,7 @@ impl SettlementContract {
 mod tests {
     use super::*;
     use crate::policy::DEFAULT_TIMELOCK_DELAY_SECONDS;
+    use crate::policy::MAX_SETTLEMENT_DELAY_LEDGER;
     use crate::tests::setup;
     use crate::SettlementContractClient;
     use soroban_sdk::testutils::storage::{Instance as _, Persistent as _};

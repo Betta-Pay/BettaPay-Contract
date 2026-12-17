@@ -1168,7 +1168,10 @@ fn schedule_boundary_test_at_and_above_max_timelock_delay() {
 
     // Exactly at maximum delay must succeed
     let result_at = client.try_schedule(&admins, &operation, &MAX_TIMELOCK_DELAY_SECONDS);
-    assert!(result_at.is_ok(), "MAX_TIMELOCK_DELAY_SECONDS must be accepted");
+    assert!(
+        result_at.is_ok(),
+        "MAX_TIMELOCK_DELAY_SECONDS must be accepted"
+    );
     let stored = read_scheduled_op(&env, &client, &operation)
         .expect("operation scheduled at MAX_TIMELOCK_DELAY_SECONDS must be stored");
     assert_eq!(
@@ -1487,7 +1490,11 @@ fn dry_run_on_ready_operation_succeeds_without_consuming_the_key() {
 
     assert!(read_scheduled_op(&env, &client, &operation).is_some());
     assert_eq!(client.get_pending_operation_count(), pending_before);
-    assert_eq!(client.get_admin(), admins, "dry_run must not run the operation");
+    assert_eq!(
+        client.get_admin(),
+        admins,
+        "dry_run must not run the operation"
+    );
     // The real execution is still available afterwards.
     client.execute(&admins.get(0).unwrap(), &operation);
     assert!(read_scheduled_op(&env, &client, &operation).is_none());

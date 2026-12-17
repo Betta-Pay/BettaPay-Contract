@@ -2,7 +2,7 @@ use super::*;
 use proptest::prelude::*;
 use soroban_sdk::testutils::storage::Persistent;
 use soroban_sdk::testutils::{Address as _, Events, Ledger, MockAuth, MockAuthInvoke};
-use soroban_sdk::{vec, Bytes, FromVal, IntoVal, String};
+use soroban_sdk::{vec, Bytes, FromVal, IntoVal};
 
 fn setup() -> (
     Env,
@@ -1194,17 +1194,15 @@ fn initiate_recovery_rejects_timestamp_overflow_with_typed_error() {
         client.try_initiate_recovery(&Address::generate(&env)),
         Err(Ok(GovernanceError::ExecutionDelayTooLong.into()))
     );
-    assert!(
-        !env.as_contract(&client.address, || env
-            .storage()
-            .instance()
-            .has(&CommonDataKey::PendingRecovery))
-    );
+    assert!(!env.as_contract(&client.address, || env
+        .storage()
+        .instance()
+        .has(&CommonDataKey::PendingRecovery)));
 }
 
 #[test]
 fn initiate_recovery_rejects_recovery_address_as_new_admin() {
-    let (env, client, _admins, recovery_address) = setup();
+    let (_env, client, _admins, recovery_address) = setup();
 
     let result = client.try_initiate_recovery(&recovery_address);
     assert_eq!(
@@ -2193,7 +2191,10 @@ fn update_recovery_address_authorization_and_event() {
     let (_, topics, data) = env.events().all().last().unwrap();
     assert_eq!(
         Symbol::from_val(&env, &topics.get(0).unwrap()),
-        Symbol::new(&env, bettapay_common::events::RECOVERY_ADDRESS_UPDATED_EVENT)
+        Symbol::new(
+            &env,
+            bettapay_common::events::RECOVERY_ADDRESS_UPDATED_EVENT
+        )
     );
     assert_eq!(
         Address::from_val(&env, &topics.get(1).unwrap()),

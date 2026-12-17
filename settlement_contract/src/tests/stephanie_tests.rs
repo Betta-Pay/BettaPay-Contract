@@ -20,10 +20,7 @@ fn get_payment_count_authorization_orphaning_and_prune_decrements() {
 
     // Initial count is 0
     let merchant_signers = soroban_sdk::vec![&env, merchant.clone()];
-    assert_eq!(
-        client.get_payment_count(&merchant, &merchant_signers),
-        0
-    );
+    assert_eq!(client.get_payment_count(&merchant, &merchant_signers), 0);
     assert_eq!(client.get_payment_count(&merchant, &admins), 0);
 
     // Unauthorized signer fails
@@ -39,37 +36,22 @@ fn get_payment_count_authorization_orphaning_and_prune_decrements() {
     let ref3 = BytesN::from_array(&env, &[3; 32]);
 
     client.store_payment_reference(&merchant, &ref1, &1_000);
-    assert_eq!(
-        client.get_payment_count(&merchant, &merchant_signers),
-        1
-    );
+    assert_eq!(client.get_payment_count(&merchant, &merchant_signers), 1);
 
     client.store_payment_reference(&merchant, &ref2, &2_000);
-    assert_eq!(
-        client.get_payment_count(&merchant, &merchant_signers),
-        2
-    );
+    assert_eq!(client.get_payment_count(&merchant, &merchant_signers), 2);
 
     client.store_payment_reference(&merchant, &ref3, &3_000);
-    assert_eq!(
-        client.get_payment_count(&merchant, &merchant_signers),
-        3
-    );
+    assert_eq!(client.get_payment_count(&merchant, &merchant_signers), 3);
 
     // Single prune: count decrements
     client.prune_payment(&admins, &merchant, &ref1);
-    assert_eq!(
-        client.get_payment_count(&merchant, &merchant_signers),
-        2
-    );
+    assert_eq!(client.get_payment_count(&merchant, &merchant_signers), 2);
 
     // Batch prune: count decrements by batch size
     let refs_batch = soroban_sdk::vec![&env, ref2, ref3];
     client.prune_payments(&admins, &merchant, &refs_batch);
-    assert_eq!(
-        client.get_payment_count(&merchant, &merchant_signers),
-        0
-    );
+    assert_eq!(client.get_payment_count(&merchant, &merchant_signers), 0);
 
     // Unregister merchant: get_payment_count raises PaymentOrphaned
     client.unregister_merchant(&admins, &merchant);
@@ -87,10 +69,7 @@ fn cancel_all_batch_limit_partial_matches_and_queue_sync() {
     // 1. Batch size exceeding MAX_CANCEL_ALL_BATCH fails with BatchTooLarge
     let mut large_batch: Vec<Operation> = Vec::new(&env);
     for _ in 0..=(MAX_CANCEL_ALL_BATCH) {
-        let op = Operation::TransferAdmin(
-            soroban_sdk::vec![&env, Address::generate(&env)],
-            1,
-        );
+        let op = Operation::TransferAdmin(soroban_sdk::vec![&env, Address::generate(&env)], 1);
         large_batch.push_back(op);
     }
     let res_large = client.try_cancel_all(&admins, &large_batch);
@@ -101,10 +80,7 @@ fn cancel_all_batch_limit_partial_matches_and_queue_sync() {
 
     // 2. Paused contract rejects cancel_all with Paused
     client.pause(&admins, &0);
-    let op1 = Operation::TransferAdmin(
-        soroban_sdk::vec![&env, Address::generate(&env)],
-        1,
-    );
+    let op1 = Operation::TransferAdmin(soroban_sdk::vec![&env, Address::generate(&env)], 1);
     let mut batch: Vec<Operation> = Vec::new(&env);
     batch.push_back(op1.clone());
     let res_paused = client.try_cancel_all(&admins, &batch);
@@ -115,19 +91,13 @@ fn cancel_all_batch_limit_partial_matches_and_queue_sync() {
     client.unpause(&admins);
 
     // 3. Schedule 2 operations
-    let op2 = Operation::TransferAdmin(
-        soroban_sdk::vec![&env, Address::generate(&env)],
-        1,
-    );
+    let op2 = Operation::TransferAdmin(soroban_sdk::vec![&env, Address::generate(&env)], 1);
     client.schedule(&admins, &op1, &DEFAULT_TIMELOCK_DELAY_SECONDS);
     client.schedule(&admins, &op2, &DEFAULT_TIMELOCK_DELAY_SECONDS);
     assert_eq!(client.get_pending_operation_count(), 2);
 
     // Mixed batch: op1 (present), op1 (duplicate in same batch), op3 (missing)
-    let op3 = Operation::TransferAdmin(
-        soroban_sdk::vec![&env, Address::generate(&env)],
-        1,
-    );
+    let op3 = Operation::TransferAdmin(soroban_sdk::vec![&env, Address::generate(&env)], 1);
     let mut mixed_batch: Vec<Operation> = Vec::new(&env);
     mixed_batch.push_back(op1.clone());
     mixed_batch.push_back(op1); // duplicate
@@ -149,10 +119,7 @@ fn cancel_all_batch_limit_partial_matches_and_queue_sync() {
 fn schedule_delay_and_payload_bounds() {
     let (env, client, admins, _merchant) = setup();
 
-    let op = Operation::TransferAdmin(
-        soroban_sdk::vec![&env, Address::generate(&env)],
-        1,
-    );
+    let op = Operation::TransferAdmin(soroban_sdk::vec![&env, Address::generate(&env)], 1);
 
     // 1. MAX_TIMELOCK_DELAY_SECONDS succeeds
     client.schedule(&admins, &op, &MAX_TIMELOCK_DELAY_SECONDS);

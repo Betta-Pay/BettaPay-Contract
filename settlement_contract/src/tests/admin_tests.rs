@@ -1100,7 +1100,10 @@ fn pause_then_upgrade_then_unpause() {
     // 1. Pause transitions is_paused to true (no AlreadyPaused raised).
     let pause_res = client.try_pause(&admins, &1u32);
     assert!(pause_res.is_ok(), "pause must succeed without error");
-    assert!(client.is_paused(), "is_paused must reflect true after pause");
+    assert!(
+        client.is_paused(),
+        "is_paused must reflect true after pause"
+    );
 
     // 2. While paused, store_payment_reference returns SettlementError::Paused.
     let reference = soroban_sdk::BytesN::from_array(&env, &[1u8; 32]);
@@ -1137,12 +1140,18 @@ fn pause_then_upgrade_then_unpause() {
     );
 
     // Contract remains paused after the upgrade.
-    assert!(client.is_paused(), "contract must remain paused after upgrade");
+    assert!(
+        client.is_paused(),
+        "contract must remain paused after upgrade"
+    );
 
     // 4. Unpause restores payment processing (no AlreadyUnpaused raised).
     let unpause_res = client.try_unpause(&admins);
     assert!(unpause_res.is_ok(), "unpause must succeed without error");
-    assert!(!client.is_paused(), "is_paused must reflect false after unpause");
+    assert!(
+        !client.is_paused(),
+        "is_paused must reflect false after unpause"
+    );
 
     // 5. After unpause, the exact same payment call succeeds.
     let split = client.store_payment_reference(&merchant, &reference, &amount);
@@ -1493,7 +1502,10 @@ fn update_recovery_address_rotates_address_and_gates_access() {
     assert_eq!(topics.len(), 2);
     assert_eq!(
         Symbol::from_val(&env, &topics.get(0).unwrap()),
-        Symbol::new(&env, bettapay_common::events::RECOVERY_ADDRESS_UPDATED_EVENT)
+        Symbol::new(
+            &env,
+            bettapay_common::events::RECOVERY_ADDRESS_UPDATED_EVENT
+        )
     );
     assert_eq!(topics.get(1).unwrap(), new_recovery.clone().into_val(&env));
 
@@ -2309,7 +2321,10 @@ fn upgrade_rejects_zero_wasm_hash_without_side_effects() {
     let storage_before = storage_snapshot(&env, &client.address);
 
     assert_eq!(
-        client.try_upgrade(&admins, &zero_hash).unwrap_err().unwrap(),
+        client
+            .try_upgrade(&admins, &zero_hash)
+            .unwrap_err()
+            .unwrap(),
         soroban_sdk::Error::from_contract_error(SettlementError::InvalidWasmInterface as u32)
     );
 

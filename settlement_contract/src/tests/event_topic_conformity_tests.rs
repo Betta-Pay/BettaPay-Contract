@@ -310,7 +310,10 @@ fn register_merchant_emits_consent_event() {
                 == Symbol::new(&env, events::MERCHANT_CONSENT_EVENT)
         {
             let topic_merchant = Address::from_val(&env, &topics.get(1).unwrap());
-            assert_eq!(topic_merchant, merchant, "consent topic must carry the merchant address");
+            assert_eq!(
+                topic_merchant, merchant,
+                "consent topic must carry the merchant address"
+            );
             found = true;
         }
     }

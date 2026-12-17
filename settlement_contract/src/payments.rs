@@ -8,14 +8,13 @@ use crate::policy::{
     MAX_PAYMENT_REFERENCE_LEN, PAYMENT_TTL_BUMP, PAYMENT_TTL_THRESHOLD,
 };
 use crate::storage::{
-    assert_admin_and_not_paused, assert_not_paused, assert_payments_readable,
-    decrement_payment_count, increment_payment_count, is_merchant_registered_and_bump_ttl,
-    is_merchant_registered_internal, read_effective_rule, read_min_payment_amount,
-    read_payment_count, read_rule_or_default, read_rule_or_default_no_bump, read_threshold,
+    assert_not_paused, assert_payments_readable, decrement_payment_count, increment_payment_count,
+    is_merchant_registered_and_bump_ttl, is_merchant_registered_internal, read_effective_rule,
+    read_min_payment_amount, read_payment_count, read_rule_or_default_no_bump, read_threshold,
     verify_admin_auth,
 };
 use crate::types::{
-    Bps, DataKey, FeeSplit, PaymentRecord, PaymentsPage, RuleProvenance, SettlementRule,
+    DataKey, FeeSplit, PaymentRecord, PaymentsPage, RuleProvenance, SettlementRule,
 };
 use crate::{SettlementContract, SettlementContractClient};
 
@@ -60,7 +59,7 @@ fn clamp_fee_legs(gross: i128, platform_fee: i128, network_fee: i128) -> (i128, 
 /// instead of an arithmetic trap or a wrapped value in release builds:
 ///
 /// * `amount * bps + (BPS_DENOMINATOR - 1)` is computed with `checked_mul` /
-///   `checked_add` ([`Bps::calculate_fee_ceil`]); `None` maps to
+///   `checked_add` ([`Bps::calculate_fee_ceil`](crate::types::Bps::calculate_fee_ceil)); `None` maps to
 ///   [`SettlementError::AmountOverflow`].
 /// * The combined platform + network rate is guarded the same way, so an
 ///   overflowing sum also maps to `AmountOverflow` rather than a later trap.
@@ -672,7 +671,7 @@ impl SettlementContract {
     /// `(Symbol("payments_pruned"), merchant)` and data
     /// `(admin, removed_count)`, where `removed_count` is the number of
     /// records actually deleted. A no-op batch (empty `refs`, or none of them
-    /// stored) emits nothing, matching [`prune_payment`](Self::prune_payment)'s
+    /// stored) emits nothing, matching `prune_payment`'s
     /// silent missing-record path, so indexers never observe an empty prune.
     /// There are no accounting or refund side effects.
     ///

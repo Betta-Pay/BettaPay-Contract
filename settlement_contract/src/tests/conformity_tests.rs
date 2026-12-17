@@ -13,11 +13,11 @@ use crate::errors::SettlementError;
 use governance_contract::GovernanceError;
 
 use crate::*;
-use soroban_sdk::testutils::Address as _;
-use soroban_sdk::{Address, BytesN, Env};
 use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
+use soroban_sdk::testutils::Address as _;
+use soroban_sdk::{Address, BytesN, Env};
 
 use super::setup;
 
@@ -156,10 +156,7 @@ fn settlement_codes() -> [(&'static str, u32); 38] {
             SettlementError::OperationHashCollision as u32,
         ),
         ("AdminSetEmpty", SettlementError::AdminSetEmpty as u32),
-        (
-            "PayloadTooLarge",
-            SettlementError::PayloadTooLarge as u32,
-        ),
+        ("PayloadTooLarge", SettlementError::PayloadTooLarge as u32),
         (
             "ExecutionDelayTooLong",
             SettlementError::ExecutionDelayTooLong as u32,
@@ -257,8 +254,7 @@ fn registry_entries(markdown: &str, heading: &str) -> Vec<(String, u32)> {
 
 #[test]
 fn error_code_registry_matches_contract_error_enums() {
-    let markdown =
-        include_str!("../../../docs/ERROR_CODE_REGISTRY.md");
+    let markdown = include_str!("../../../docs/ERROR_CODE_REGISTRY.md");
 
     let mut shared = registry_entries(markdown, "Shared Error Codes (1-99)");
     shared.sort_by_key(|(_, code)| *code);
@@ -268,8 +264,7 @@ fn error_code_registry_matches_contract_error_enums() {
         .collect::<Vec<_>>();
     expected_shared.sort_by_key(|(_, code)| *code);
     assert_eq!(
-        shared,
-        expected_shared,
+        shared, expected_shared,
         "docs/ERROR_CODE_REGISTRY.md shared entries drifted"
     );
 
@@ -282,8 +277,7 @@ fn error_code_registry_matches_contract_error_enums() {
         .collect::<Vec<_>>();
     expected_governance.sort_by_key(|(_, code)| *code);
     assert_eq!(
-        governance,
-        expected_governance,
+        governance, expected_governance,
         "docs/ERROR_CODE_REGISTRY.md governance entries drifted"
     );
 
@@ -296,8 +290,7 @@ fn error_code_registry_matches_contract_error_enums() {
         .collect::<Vec<_>>();
     expected_settlement.sort_by_key(|(_, code)| *code);
     assert_eq!(
-        settlement,
-        expected_settlement,
+        settlement, expected_settlement,
         "docs/ERROR_CODE_REGISTRY.md settlement entries drifted"
     );
 }
@@ -587,13 +580,24 @@ fn prune_payments_removes_present_refs_and_ignores_missing() {
     client.register_merchant(&admins, &merchant);
 
     let kept = payment_ref(&env, 3);
-    let (r0, r1, r2) = (payment_ref(&env, 0), payment_ref(&env, 1), payment_ref(&env, 2));
+    let (r0, r1, r2) = (
+        payment_ref(&env, 0),
+        payment_ref(&env, 1),
+        payment_ref(&env, 2),
+    );
     for r in [&r0, &r1, &r2, &kept] {
         client.store_payment_reference(&merchant, r, &1_000);
     }
 
     let missing = payment_ref(&env, 99);
-    let refs = soroban_sdk::vec![&env, r0.clone(), missing, r1.clone(), r2.clone(), r0.clone()];
+    let refs = soroban_sdk::vec![
+        &env,
+        r0.clone(),
+        missing,
+        r1.clone(),
+        r2.clone(),
+        r0.clone()
+    ];
     let removed = client.prune_payments(&admins, &merchant, &refs);
     assert_eq!(removed, 3);
 

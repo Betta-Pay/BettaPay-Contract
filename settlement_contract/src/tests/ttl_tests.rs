@@ -934,10 +934,7 @@ fn reregistration_falls_back_to_default_rule_not_old_merchant_rule() {
         })
     };
     assert!(has_rule());
-    assert_eq!(
-        client.get_effective_rule(&merchant),
-        merchant_rule
-    );
+    assert_eq!(client.get_effective_rule(&merchant), merchant_rule);
 
     client.unregister_merchant(&admins, &merchant);
     assert!(!has_rule(), "unregister must remove DataKey::Rule");

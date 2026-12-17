@@ -109,16 +109,16 @@ fn execute_and_cancel_recovery_extend_instance_ttl() {
 
     // Decay instance TTL
     env.as_contract(&contract_address, || {
-        env.storage()
-            .instance()
-            .extend_ttl(READ_INSTANCE_TTL_THRESHOLD / 2, READ_INSTANCE_TTL_THRESHOLD / 2);
+        env.storage().instance().extend_ttl(
+            READ_INSTANCE_TTL_THRESHOLD / 2,
+            READ_INSTANCE_TTL_THRESHOLD / 2,
+        );
     });
 
     client.cancel_recovery(&admins);
 
-    let ttl_after_cancel = env.as_contract(&contract_address, || {
-        env.storage().instance().get_ttl()
-    });
+    let ttl_after_cancel =
+        env.as_contract(&contract_address, || env.storage().instance().get_ttl());
     assert_eq!(ttl_after_cancel, READ_INSTANCE_TTL_BUMP);
 
     // 2. Test execute_recovery extends instance TTL and new admin survives
@@ -129,16 +129,16 @@ fn execute_and_cancel_recovery_extend_instance_ttl() {
 
     // Decay instance TTL before executing recovery
     env.as_contract(&contract_address, || {
-        env.storage()
-            .instance()
-            .extend_ttl(READ_INSTANCE_TTL_THRESHOLD / 2, READ_INSTANCE_TTL_THRESHOLD / 2);
+        env.storage().instance().extend_ttl(
+            READ_INSTANCE_TTL_THRESHOLD / 2,
+            READ_INSTANCE_TTL_THRESHOLD / 2,
+        );
     });
 
     client.execute_recovery();
 
-    let ttl_after_execute = env.as_contract(&contract_address, || {
-        env.storage().instance().get_ttl()
-    });
+    let ttl_after_execute =
+        env.as_contract(&contract_address, || env.storage().instance().get_ttl());
     assert_eq!(ttl_after_execute, READ_INSTANCE_TTL_BUMP);
 
     // Verify new admin state is active and survives

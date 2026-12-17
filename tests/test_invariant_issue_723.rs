@@ -3,7 +3,7 @@
 //! This module is included by the settlement contract's unit-test module so
 //! it can use the shared initialized-contract setup helper.
 
-use super::mock_governance::{MockGovernanceClient, MockGovMode};
+use super::mock_governance::{MockGovMode, MockGovernanceClient};
 use super::setup;
 use crate::*;
 use soroban_sdk::Bytes;

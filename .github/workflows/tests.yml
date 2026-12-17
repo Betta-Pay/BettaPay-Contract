@@ -38,6 +38,11 @@ jobs:
       - name: Check formatting
         run: make fmt
 
+      # Some tests embed the release Wasm with `include_bytes!`, so it has to
+      # exist before anything compiles them.
+      - name: Build contract Wasm
+        run: cargo build --target wasm32-unknown-unknown --release
+
       - name: Check compilation
         run: make check
 
@@ -95,11 +100,17 @@ jobs:
         uses: dtolnay/rust-toolchain@master
         with:
           toolchain: ${{ steps.msrv.outputs.version }}
+          targets: wasm32-unknown-unknown
 
       - uses: Swatinem/rust-cache@v2
         with:
           key: ${{ hashFiles('Cargo.lock') }}
           cache-on-failure: true
+
+      # Some tests embed the release Wasm with `include_bytes!`, so it has to
+      # exist before anything compiles them.
+      - name: Build contract Wasm
+        run: cargo build --target wasm32-unknown-unknown --release
 
       - name: Check and test under MSRV ${{ steps.msrv.outputs.version }}
         run: make msrv
