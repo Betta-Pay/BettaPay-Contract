@@ -25,30 +25,50 @@ BettaPay-Contract/
 │   └── src/lib.rs
 ├── bettapay_common/            # Shared constants, types, error codes, and storage keys
 ├── docs/                       # Core protocol architecture and lifecycle specifications
+│   ├── SECURITY_MODEL.md       # Threat model, trust boundaries, and security invariants
+│   ├── STORAGE_AND_TTL.md      # Storage TTL thresholds, bumps, and rent renewal operations
+│   ├── ERROR_CODE_REGISTRY.md  # Canonical error code registry across crates
+│   ├── event-topics.md         # Canonical event topic conventions
 │   ├── scheduled-operation-lifecycle.md # Timelocked queue, collision rules, and 9 operations
 │   ├── recovery-lifecycle.md   # Emergency recovery flow, delays, and failure modes
 │   ├── bootstrap-fallback.md   # 4-tier settlement rule fallback chain and emission rules
 │   ├── storage-key-ownership.md # Storage key matrix, ownership, and TTL policies
 │   ├── contract-limits.md      # Protocol constants and bounds reference
-│   └── archive-and-tombstones.md # Merchant archiving and tombstone semantics
+│   ├── PAUSE_EXEMPT_OPERATIONS.md # Operations allowed while paused
+│   ├── archive-and-tombstones.md # Merchant archiving and tombstone semantics
+│   ├── test-snapshots.md       # Soroban test snapshot conventions
+│   └── wasm-size.md            # WASM binary size tracking and budgets
 ├── scripts/
 │   ├── deploy_testnet.sh       # Build + deploy both contracts + init admin
 │   ├── simulate.sh             # Simulate contract calls locally
 │   ├── export_events.sh        # Dump contract events over a ledger range
 │   ├── list_pending_ops.sh     # Show pending timelocked operations
 │   ├── verify_wasm_hash.sh     # Compare deployed Wasm hash to local build
-│   └── check_interface_parity.sh # Fail when the two contracts' interface versions drift
+│   ├── check_interface_parity.sh # Fail when the two contracts' interface versions drift
+│   ├── check_storage_docs.sh   # Verify storage key docs match contract keys
+│   ├── check_documented_constants.sh # Verify documented constants match code
+│   ├── check_codeowners.sh     # Validate CODEOWNERS entries
+│   ├── check_readme_api_docs.sh # Verify README API docs stay in sync
+│   ├── check_test_snapshots.sh # Verify test snapshot hygiene
+│   ├── check_wasm_size.sh      # Enforce WASM size budget
+│   └── check_soroban_version.sh # Verify pinned soroban-cli version
 └── DEVELOPMENT.md              # Upgrade and storage-migration guide
 ```
 
 ## Core Documentation
 
+- **[Security Model](docs/SECURITY_MODEL.md)**: Threat model, trust boundaries (admins, governance, recovery, merchants), timelock/recovery ordering, fee bounds, reentrancy/upgrade guards, and verified invariants.
+- **[Storage TTL Policy & Rent Renewal](docs/STORAGE_AND_TTL.md)**: Instance and persistent TTL thresholds/bumps (`LEDGERS_PER_DAY`, `TTL_THRESHOLD_LEDGERS`, `TTL_BUMP_LEDGERS`, `READ_INSTANCE_TTL_*`), no-bump vs. read-extending methods, and mainnet rent-renewal cadence.
+- **[Error Code Registry](docs/ERROR_CODE_REGISTRY.md)**: Canonical error codes across `settlement_contract`, `governance_contract`, and `bettapay_common`.
 - **[Scheduled Operation Lifecycle](docs/scheduled-operation-lifecycle.md)**: State machine, allowed transitions, duplicate vs. genuine hash collision (codes `12` and `316`), minimum 7-day timelock delay, emergency recovery veto, permissionless execution, and reference for all nine `Operation` variants.
 - **[Admin Recovery Lifecycle](docs/recovery-lifecycle.md)**: End-to-end recovery sequence, actors, 7-day `RECOVERY_DELAY_SECONDS`, cancellation rules, failure modes (`RecoveryNotPending` `8`, `RecoveryDelayActive` `9`, `RecoveryAlreadyPending` `15`), and scheduled operation veto semantics.
 - **[Bootstrap Fallback Semantics](docs/bootstrap-fallback.md)**: The 4-tier resolution chain (merchant → default → governance → bootstrap), trigger conditions, field values (`100` platform bps, `5` network bps, `0` delay, `auto_settle` false), and event emission rules.
 - **[Storage Key Ownership and TTL Policies](docs/storage-key-ownership.md)**: Authoritative mapping of all settlement, governance, and `CommonDataKey` keys to owning crates, storage kinds, and TTL bump policies.
 - **[Contract Limits](docs/contract-limits.md)**: Numeric bounds, fee limits, batch limits, and their enforcement points.
+- **[Pause-Exempt Operations](docs/PAUSE_EXEMPT_OPERATIONS.md)**: Entry points that remain callable while a contract is paused.
+- **[Archive and Tombstone Semantics](docs/archive-and-tombstones.md)**: Merchant unregistration tombstones, `PaymentOrphaned` read guards, re-registration, and pruning.
 - **[Event Topic Convention](docs/event-topics.md)**: The canonical topic registry, emitted topic set, and indexer-facing naming rules.
+- **[Test Snapshots](docs/test-snapshots.md)** & **[WASM Size Budgets](docs/wasm-size.md)**: Snapshot workflow and release binary size enforcement.
 
 ## Deployed Addresses (Testnet)
 
@@ -72,14 +92,21 @@ See [CONTRIBUTING.md](CONTRIBUTING.md#toolchain-pins) for details.
 
 ## Quick Start
 
-```bash
-# Run all tests
-cargo test
+> **Note:** Build the release WASM artifacts before running the full workspace test suite so upgrade and cross-contract WASM tests find up-to-date `.wasm` binaries under `target/wasm32-unknown-unknown/release/`.
 
-# Build WASM release binaries
+```bash
+# 1. Build WASM release binaries first (required before WASM-backed tests)
 cargo build --target wasm32-unknown-unknown --release
 
-# Deploy to testnet (requires soroban CLI)
+# 2. Run formatting, lint, and full workspace tests
+cargo fmt --all --check
+cargo clippy --workspace --all-targets --all-features -- -D warnings
+cargo test --workspace
+
+# 3. Check advisories, licenses, and bans
+cargo deny check
+
+# 4. Deploy to testnet (requires pinned soroban-cli 21.5.0)
 bash scripts/deploy_testnet.sh
 ```
 
