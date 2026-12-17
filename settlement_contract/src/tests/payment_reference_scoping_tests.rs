@@ -39,3 +39,26 @@ fn two_merchants_can_reuse_the_same_payment_reference() {
         "each record must be scoped to its own merchant"
     );
 }
+
+#[test]
+fn unregistered_merchant_payment_reference_is_isolated_from_active_merchant() {
+    let (env, client, admins, _) = setup();
+    let first_merchant = Address::generate(&env);
+    let second_merchant = Address::generate(&env);
+    client.register_merchant(&admins, &first_merchant);
+    client.register_merchant(&admins, &second_merchant);
+
+    let shared = BytesN::from_array(&env, &[88; 32]);
+    client.store_payment_reference(&first_merchant, &shared, &2_500);
+    client.store_payment_reference(&second_merchant, &shared, &5_000);
+
+    client.unregister_merchant(&admins, &first_merchant);
+
+    let res = client.try_get_payment_reference(&first_merchant, &shared, &soroban_sdk::vec![&env]);
+    assert_eq!(res.unwrap_err().unwrap(), SettlementError::PaymentOrphaned.into());
+
+    let second_record = client
+        .get_payment_reference(&second_merchant, &shared, &soroban_sdk::vec![&env])
+        .expect("active merchant record must remain accessible");
+    assert_eq!(second_record.amount, 5_000);
+}

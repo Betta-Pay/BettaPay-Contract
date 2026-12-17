@@ -94,3 +94,21 @@ fn read_schema_version_defaults_to_zero_and_migrate_advances() {
         );
     });
 }
+
+#[test]
+fn merchant_register_and_unregister_enforce_lifecycle_errors() {
+    let (env, client, admins, merchant) = setup();
+    assert!(client.is_merchant_registered(&merchant));
+
+    let dup = client.try_register_merchant(&admins, &merchant);
+    assert_eq!(dup.unwrap_err().unwrap(), SettlementError::MerchantExists.into());
+
+    client.unregister_merchant(&admins, &merchant);
+    assert!(!client.is_merchant_registered(&merchant));
+
+    let missing = client.try_unregister_merchant(&admins, &merchant);
+    assert_eq!(
+        missing.unwrap_err().unwrap(),
+        SettlementError::MerchantMissing.into()
+    );
+}

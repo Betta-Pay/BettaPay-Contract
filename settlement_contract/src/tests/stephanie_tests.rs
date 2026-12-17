@@ -149,3 +149,50 @@ fn schedule_delay_and_payload_bounds() {
     );
     assert_eq!(client.get_pending_operation_count(), 0);
 }
+
+#[test]
+fn cancel_all_empty_and_unscheduled_ops_preserve_pending_count() {
+    let (env, client, admins, _merchant) = setup();
+
+    let scheduled = Operation::TransferAdmin(
+        soroban_sdk::vec![&env, Address::generate(&env)],
+        1,
+    );
+    client.schedule(&admins, &scheduled, &DEFAULT_TIMELOCK_DELAY_SECONDS);
+    assert_eq!(client.get_pending_operation_count(), 1);
+
+    let empty_batch: Vec<Operation> = Vec::new(&env);
+    assert_eq!(client.cancel_all(&admins, &empty_batch), 0);
+    assert_eq!(client.get_pending_operation_count(), 1);
+
+    let unscheduled = Operation::TransferAdmin(
+        soroban_sdk::vec![&env, Address::generate(&env)],
+        2,
+    );
+    let mut mixed: Vec<Operation> = Vec::new(&env);
+    mixed.push_back(unscheduled);
+    mixed.push_back(scheduled);
+    assert_eq!(client.cancel_all(&admins, &mixed), 1);
+    assert_eq!(client.get_pending_operation_count(), 0);
+}
+
+#[test]
+fn get_payment_count_rejects_other_merchant_and_handles_orphaned_merchant() {
+    let (env, client, admins, merchant) = setup();
+    let other_merchant = Address::generate(&env);
+    client.register_merchant(&admins, &merchant);
+    client.register_merchant(&admins, &other_merchant);
+
+    let ref1 = BytesN::from_array(&env, &[9; 32]);
+    client.store_payment_reference(&merchant, &ref1, &1_500);
+
+    // Another registered merchant cannot query `merchant`'s payment count
+    let other_signers = soroban_sdk::vec![&env, other_merchant.clone()];
+    assert!(client
+        .try_get_payment_count(&merchant, &other_signers)
+        .is_err());
+
+    // Deregistering (orphaning) the merchant preserves safe count lookup for admins
+    client.unregister_merchant(&admins, &merchant);
+    assert_eq!(client.get_payment_count(&merchant, &admins), 1);
+}
