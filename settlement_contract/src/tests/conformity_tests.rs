@@ -767,3 +767,29 @@ fn prune_payment_is_blocked_while_paused_and_succeeds_after_unpause() {
         "an unpaused prune must remove the payment record"
     );
 }
+
+#[test]
+fn compute_fee_split_conserves_remainder_for_odd_amounts() {
+    let (_env, client, admins, merchant) = setup();
+    client.register_merchant(&admins, &merchant);
+    client.set_settlement_rule(
+        &admins,
+        &merchant,
+        &SettlementRule {
+            platform_fee_bps: 333,
+            network_fee_bps: 177,
+            settlement_delay_ledger: 1,
+            auto_settle: true,
+        },
+    );
+
+    for amount in [1i128, 3, 7, 99, 10_001] {
+        let split = client.calculate_fee_split(&merchant, &amount);
+        assert_eq!(split.gross_amount, amount);
+        assert_eq!(
+            split.platform_fee + split.network_fee + split.merchant_amount,
+            amount,
+            "fee split must conserve total for amount {amount}"
+        );
+    }
+}
