@@ -22,6 +22,21 @@ use crate::types::{DataKey, EffectiveRule, GovFeeConfig, RuleProvenance, Settlem
 /// behaviour untouched (default 0).
 const BYPASS_GOV_FEES_PARAM: &str = "bypass_gov_fees";
 
+// Storage tier audit (#1280)
+//
+// Every `DataKey` variant, by tier:
+//   Instance (singletons only, size independent of merchant or payment count):
+//     Admin, Initializing, Governance, DefaultRule, Deployer, SchemaVersion,
+//     CachedGovRule, PendingOperationCount (a single u32 counter).
+//   Persistent (one entry per merchant / payment / operation, each with its own TTL):
+//     Merchant(Address), Rule(Address), ArchivedMerchant(Address),
+//     PaymentCount(Address), Payment(Address, BytesN<32>),
+//     ScheduledOperation(BytesN<32>).
+// Finding: no per-merchant or per-payment key lives in instance storage, so the
+// instance entry cannot grow with merchant or payment count. New keyed variants
+// must be persistent (or temporary if they may expire); only fixed-size
+// singletons belong in instance storage.
+
 pub(crate) fn read_admins(env: &Env) -> Vec<Address> {
     env.storage()
         .instance()

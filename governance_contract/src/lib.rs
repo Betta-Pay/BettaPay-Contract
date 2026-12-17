@@ -260,6 +260,10 @@ const READ_INSTANCE_TTL_BUMP: u32 = 100_000;
 /// their exact identifier as an `SCVal::Symbol`. Changing existing variant
 /// names breaks binary compatibility with deployed ledger entries. All
 /// existing variant names MUST remain strictly unchanged.
+/// Storage tier audit (#1280): the keyed variants `SystemParam(Symbol)` and
+/// `Anchor(Address)` are persistent, one entry per key with its own TTL. Instance
+/// storage holds only fixed-size singletons (admin set, deployer, schema version,
+/// fee config), so it does not grow with the number of parameters or anchors.
 #[derive(Clone)]
 #[contracttype]
 enum DataKey {
