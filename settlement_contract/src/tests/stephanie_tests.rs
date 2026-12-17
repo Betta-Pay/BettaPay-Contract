@@ -183,3 +183,29 @@ fn schedule_delay_and_payload_bounds() {
     );
     assert_eq!(client.get_pending_operation_count(), 0);
 }
+
+#[test]
+fn cancel_all_empty_and_unscheduled_ops_preserve_pending_count() {
+    let (env, client, admins, _merchant) = setup();
+
+    let scheduled = Operation::TransferAdmin(
+        soroban_sdk::vec![&env, Address::generate(&env)],
+        1,
+    );
+    client.schedule(&admins, &scheduled, &DEFAULT_TIMELOCK_DELAY_SECONDS);
+    assert_eq!(client.get_pending_operation_count(), 1);
+
+    let empty_batch: Vec<Operation> = Vec::new(&env);
+    assert_eq!(client.cancel_all(&admins, &empty_batch), 0);
+    assert_eq!(client.get_pending_operation_count(), 1);
+
+    let unscheduled = Operation::TransferAdmin(
+        soroban_sdk::vec![&env, Address::generate(&env)],
+        2,
+    );
+    let mut mixed: Vec<Operation> = Vec::new(&env);
+    mixed.push_back(unscheduled);
+    mixed.push_back(scheduled);
+    assert_eq!(client.cancel_all(&admins, &mixed), 1);
+    assert_eq!(client.get_pending_operation_count(), 0);
+}
