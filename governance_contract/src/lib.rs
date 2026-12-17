@@ -296,6 +296,12 @@ const CURRENT_SCHEMA_VERSION: u32 = 1;
 /// the new contract from this one (issue #48).
 const SUPPORTED_INTERFACE_VERSION: u32 = 1;
 
+// WASM contractmeta (#1281): visible in `stellar contract inspect` and on explorers.
+// The literals must match the constants; the assert fails the build if one is bumped alone.
+soroban_sdk::contractmeta!(key = "interface_version", val = "1");
+soroban_sdk::contractmeta!(key = "schema_version", val = "1");
+const _: () = assert!(SUPPORTED_INTERFACE_VERSION == 1 && CURRENT_SCHEMA_VERSION == 1);
+
 // Discriminants below are pinned to `bettapay_common::error_codes` so that a
 // numeric error code means the same thing in both contracts (issue #517).
 // Shared concepts use the registry's constant value directly; codes with no

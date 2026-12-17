@@ -316,5 +316,12 @@ pub use types::{
     RuleProvenance, ScheduledOp, SettlementRule,
 };
 
+
+// WASM contractmeta (#1281): visible in `stellar contract inspect` and on explorers.
+// The literals must match the constants; the assert fails the build if one is bumped alone.
+soroban_sdk::contractmeta!(key = "interface_version", val = "1");
+soroban_sdk::contractmeta!(key = "schema_version", val = "1");
+const _: () = assert!(SUPPORTED_INTERFACE_VERSION == 1 && CURRENT_SCHEMA_VERSION == 1);
+
 #[contract]
 pub struct SettlementContract;
