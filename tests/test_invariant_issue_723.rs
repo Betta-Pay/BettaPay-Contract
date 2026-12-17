@@ -3,7 +3,7 @@
 //! This module is included by the settlement contract's unit-test module so
 //! it can use the shared initialized-contract setup helper.
 
-use super::mock_governance::{MockGovernanceClient, MockGovMode};
+use super::mock_governance::{MockGovMode, MockGovernanceClient};
 use super::setup;
 use crate::*;
 use soroban_sdk::Bytes;
@@ -56,7 +56,7 @@ fn failed_governance_call_preserves_the_existing_settlement_rule() {
     };
     assert_eq!(
         client.try_set_settlement_rule(&admins, &merchant, &attempted_rule),
-        Err(Ok(SettlementError::GovernanceCallFailed)),
+        Err(Ok(SettlementError::GovernanceCallFailed.into())),
         "the live settlement call must surface the failing governance call"
     );
 

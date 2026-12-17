@@ -450,13 +450,7 @@ mod tests {
                     new_admins: new_admins.clone(),
                 },
             );
-            emit_settlement_rule_cleared(
-                &env,
-                &merchant,
-                &old_admin,
-                &removed,
-                &fallback,
-            );
+            emit_settlement_rule_cleared(&env, &merchant, &old_admin, &removed, &fallback);
         });
 
         let emitted = env.events().all();

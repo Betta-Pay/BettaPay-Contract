@@ -5,9 +5,8 @@
 //! contract: two merchants may store the same 32-byte reference, and each read
 //! resolves only its own record.
 
-use crate::*;
 use soroban_sdk::testutils::Address as _;
-use soroban_sdk::{Address, BytesN, Env};
+use soroban_sdk::{Address, BytesN};
 
 use super::setup;
 

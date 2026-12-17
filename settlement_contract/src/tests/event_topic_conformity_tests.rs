@@ -122,7 +122,13 @@ fn initialized_uses_canonical_topic() {
     let contract_id = env.register_contract(None, SettlementContract);
     let client = SettlementContractClient::new(&env, &contract_id);
 
-    client.init(&soroban_sdk::vec![&env, admin], &1, &governance, &recovery);
+    client.init(
+        &Address::generate(&env),
+        &soroban_sdk::vec![&env, admin],
+        &1,
+        &governance,
+        &recovery,
+    );
 
     assert_eq!(
         last_topic(&env),
@@ -310,7 +316,10 @@ fn register_merchant_emits_consent_event() {
                 == Symbol::new(&env, events::MERCHANT_CONSENT_EVENT)
         {
             let topic_merchant = Address::from_val(&env, &topics.get(1).unwrap());
-            assert_eq!(topic_merchant, merchant, "consent topic must carry the merchant address");
+            assert_eq!(
+                topic_merchant, merchant,
+                "consent topic must carry the merchant address"
+            );
             found = true;
         }
     }

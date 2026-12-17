@@ -9,6 +9,7 @@ use crate::policy::CAPABILITY_FLAGS;
 use crate::CURRENT_SCHEMA_VERSION;
 use bettapay_common::events::MIGRATED_EVENT;
 use soroban_sdk::testutils::Address as _;
+use soroban_sdk::testutils::Events as _;
 use soroban_sdk::{Address, BytesN, Env, FromVal, Symbol};
 
 #[test]
@@ -92,7 +93,7 @@ fn store_payment_reference_rejects_zero_reference_before_auth_and_paused() {
     let zero_ref = BytesN::from_array(&env, &[0u8; 32]);
     let res = client.try_store_payment_reference(&merchant, &zero_ref, &1000);
     assert_eq!(
-        res.unwrap_err().unwrap(),
+        res.err().unwrap().unwrap(),
         SettlementError::InvalidPaymentReference.into()
     );
 }

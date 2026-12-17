@@ -19,12 +19,21 @@ jobs:
         with:
           toolchain: "1.85.0"
           targets: wasm32-unknown-unknown
-          components: clippy
+          components: clippy, rustfmt
       
       - uses: Swatinem/rust-cache@v2
         with:
           key: ${{ hashFiles('Cargo.lock') }}
           cache-on-failure: true
 
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+
+      # bettapay_common tests embed the settlement wasm, so build it before
+      # linting all targets.
+      - name: Build settlement wasm
+        run: cargo build --target wasm32-unknown-unknown --release -p settlement_contract
+
+      # Runs clippy on all targets and the wasm lib with -D warnings.
       - name: Run Clippy
         run: make clippy
