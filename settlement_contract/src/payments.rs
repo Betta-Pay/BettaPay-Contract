@@ -701,7 +701,10 @@ impl SettlementContract {
             let key = DataKey::Payment(merchant.clone(), reference);
             if env.storage().persistent().has(&key) {
                 env.storage().persistent().remove(&key);
-                removed += 1;
+                // Bounded by MAX_PAYMENTS_BATCH; checked so the audit (#1285) finds no bare `+=`.
+                removed = removed
+                    .checked_add(1)
+                    .unwrap_or_else(|| panic_with_error!(&env, SettlementError::AmountOverflow));
             }
         }
 

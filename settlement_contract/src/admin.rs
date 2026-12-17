@@ -77,7 +77,9 @@ fn run_migrations(env: &Env) {
     let mut version = read_schema_version(env);
     while version < CURRENT_SCHEMA_VERSION {
         migrate_step(env, version);
-        version += 1;
+        version = version
+            .checked_add(1)
+            .unwrap_or_else(|| panic_with_error!(env, SettlementError::AmountOverflow));
         env.storage()
             .instance()
             .set(&DataKey::SchemaVersion, &version);
@@ -952,7 +954,9 @@ impl SettlementContract {
                 // scheduled under that slot.
                 if scheduled.operation_xdr == operation_xdr {
                     Self::consume_scheduled_operation(&env, &key);
-                    cancelled += 1;
+                    cancelled = cancelled
+                        .checked_add(1)
+                        .unwrap_or_else(|| panic_with_error!(&env, SettlementError::AmountOverflow));
                 }
             }
         }
