@@ -121,3 +121,28 @@ fn calculate_fee_split_uses_correctly_ordered_governance_fees() {
     assert_eq!(split.platform_fee_amount, amount * 777 / 10_000);
     assert_eq!(split.network_fee_amount, amount * 222 / 10_000);
 }
+
+#[test]
+fn cancel_all_blocked_when_paused_and_deduplicates_operations() {
+    let (env, client, admins, _merchant) = super::setup();
+
+    let op1 = crate::Operation::TransferAdmin(soroban_sdk::vec![&env, soroban_sdk::Address::generate(&env)], 1);
+    let op2 = crate::Operation::TransferAdmin(soroban_sdk::vec![&env, soroban_sdk::Address::generate(&env)], 1);
+    client.schedule(&admins, &op1, &crate::DEFAULT_TIMELOCK_DELAY_SECONDS);
+    client.schedule(&admins, &op2, &crate::DEFAULT_TIMELOCK_DELAY_SECONDS);
+    assert_eq!(client.get_pending_operation_count(), 2);
+
+    client.pause(&admins);
+    let dup_batch = soroban_sdk::vec![&env, op1.clone(), op1.clone()];
+    let paused_res = client.try_cancel_all(&admins, &dup_batch);
+    assert_eq!(
+        paused_res.unwrap_err().unwrap(),
+        crate::errors::SettlementError::Paused.into()
+    );
+    assert_eq!(client.get_pending_operation_count(), 2);
+
+    client.unpause(&admins);
+    let cancelled = client.cancel_all(&admins, &dup_batch);
+    assert_eq!(cancelled, 1);
+    assert_eq!(client.get_pending_operation_count(), 1);
+}
