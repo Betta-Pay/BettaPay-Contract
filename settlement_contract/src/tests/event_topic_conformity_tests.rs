@@ -122,7 +122,14 @@ fn initialized_uses_canonical_topic() {
     let contract_id = env.register_contract(None, SettlementContract);
     let client = SettlementContractClient::new(&env, &contract_id);
 
-    client.init(&soroban_sdk::vec![&env, admin], &1, &governance, &recovery);
+    let deployer = Address::generate(&env);
+    client.init(
+        &deployer,
+        &soroban_sdk::vec![&env, admin],
+        &1,
+        &governance,
+        &recovery,
+    );
 
     assert_eq!(
         last_topic(&env),

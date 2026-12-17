@@ -125,6 +125,7 @@ jobs:
         uses: dtolnay/rust-toolchain@master
         with:
           toolchain: "1.85.0"
+          targets: wasm32-unknown-unknown
           components: llvm-tools-preview
 
       - uses: Swatinem/rust-cache@v2
@@ -135,11 +136,17 @@ jobs:
       - name: Install cargo-llvm-cov
         uses: taiki-e/install-action@cargo-llvm-cov
 
+      # Some tests embed the release Wasm with `include_bytes!`, so it has to
+      # exist before anything compiles them.
+      - name: Build contract Wasm
+        run: cargo build --target wasm32-unknown-unknown --release
+
+      # Coverage only measures here; the `tests` and `msrv` jobs decide pass/fail.
       - name: Measure workspace test coverage
         shell: bash
         run: |
           mkdir -p target/coverage
-          cargo llvm-cov --workspace --lcov --output-path target/coverage/lcov.info 2>&1 | tee target/coverage/summary.txt
+          cargo llvm-cov --workspace --ignore-run-fail --lcov --output-path target/coverage/lcov.info 2>&1 | tee target/coverage/summary.txt
 
       - name: Record coverage summary
         run: |

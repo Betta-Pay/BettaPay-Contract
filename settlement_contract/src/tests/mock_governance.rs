@@ -104,6 +104,7 @@ pub fn register_governance_with_config(env: &Env, config: GovFeeConfig) -> Addre
 mod tests {
     use super::*;
     use crate::errors::SettlementError;
+    use soroban_sdk::TryFromVal;
 
     #[test]
     fn mock_governance_no_config_mode() {

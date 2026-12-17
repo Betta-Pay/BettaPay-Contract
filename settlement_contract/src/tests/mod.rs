@@ -34,7 +34,7 @@ pub mod ttl_tests;
 
 pub use mock_governance::{
     register_governance, register_governance_with_config, register_governance_with_mode,
-    MockGovMode, MockGovernance,
+    MockGovMode,
 };
 
 use crate::*;

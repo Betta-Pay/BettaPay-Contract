@@ -507,7 +507,7 @@ fn read_admin_panics_with_admin_set_empty_when_admin_set_is_empty() {
     env.as_contract(&client.address, || {
         env.storage()
             .instance()
-            .set(&bettapay_common::storage::CommonDataKey::Admin, &empty);
+            .set(&crate::types::DataKey::Admin, &empty);
         crate::storage::read_admin(&env);
     });
 }

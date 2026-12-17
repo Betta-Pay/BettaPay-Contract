@@ -6,8 +6,7 @@
 use super::setup;
 use crate::errors::SettlementError;
 use crate::policy::{
-    DEFAULT_TIMELOCK_DELAY_SECONDS, MAX_CANCEL_ALL_BATCH, MAX_SCHEDULED_OPERATION_PAYLOAD_LEN,
-    MAX_TIMELOCK_DELAY_SECONDS,
+    DEFAULT_TIMELOCK_DELAY_SECONDS, MAX_CANCEL_ALL_BATCH, MAX_TIMELOCK_DELAY_SECONDS,
 };
 use crate::types::Operation;
 use soroban_sdk::testutils::Address as _;

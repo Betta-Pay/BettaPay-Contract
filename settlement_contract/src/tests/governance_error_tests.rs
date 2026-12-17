@@ -31,17 +31,10 @@ use soroban_sdk::{Address, Env, FromVal, Symbol};
 // `get_fee_config`.
 // ---------------------------------------------------------------------------
 
-pub mod panicking_gov {
-    pub use super::super::mock_governance::{
-        register_governance_with_mode, MockGovMode, MockGovernance as PanickingGovernance,
-    };
-}
-
-use panicking_gov::PanickingGovernance;
 // A second failing-governance stub that returns a *typed error* rather than
 // trapping. This exercises the `Ok(Err(_))` branch of `try_invoke_contract`
 // (a contract that deliberately rejects the read), as opposed to the trap
-// branch exercised by `PanickingGovernance`.
+// branch exercised by the trapping mock.
 mod erroring_gov {
     use crate::errors::SettlementError;
     use crate::GovFeeConfig;
@@ -322,7 +315,6 @@ fn init_succeeds_with_panicking_governance() {
 
     let contract_id = env.register_contract(None, SettlementContract);
     let client = SettlementContractClient::new(&env, &contract_id);
-    let deployer = Address::generate(&env);
 
     // init must succeed directly with panicking_gov without cross-calling it
     let deployer = Address::generate(&env);
@@ -353,7 +345,6 @@ fn update_governance_succeeds_with_panicking_governance() {
     let contract_id = env.register_contract(None, SettlementContract);
     let client = SettlementContractClient::new(&env, &contract_id);
     let admins = soroban_sdk::vec![&env, admin];
-    let deployer = Address::generate(&env);
 
     let deployer = Address::generate(&env);
     client.init(&deployer, &admins, &1, &empty_gov, &recovery);
@@ -375,7 +366,6 @@ fn init_succeeds_with_reentrant_governance_and_prevents_double_init() {
 
     let contract_id = env.register_contract(None, SettlementContract);
     let client = SettlementContractClient::new(&env, &contract_id);
-    let deployer = Address::generate(&env);
 
     // Configure target for potential reentrancy callback
     env.invoke_contract::<()>(

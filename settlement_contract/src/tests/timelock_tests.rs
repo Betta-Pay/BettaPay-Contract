@@ -414,7 +414,7 @@ fn schedule_rejects_when_contract_is_paused() {
     let (_env, client, admins, merchant) = setup();
     let operation = Operation::RegisterMerchant(merchant);
 
-    client.pause(&admins);
+    client.pause(&admins, &0);
     assert!(client.is_paused());
 
     let result = client.try_schedule(&admins, &operation, &DEFAULT_TIMELOCK_DELAY_SECONDS);
@@ -433,7 +433,7 @@ fn cancel_rejects_when_contract_is_paused() {
     client.schedule(&admins, &operation, &DEFAULT_TIMELOCK_DELAY_SECONDS);
 
     // Pause contract
-    client.pause(&admins);
+    client.pause(&admins, &0);
 
     let result = client.try_cancel(&admins, &operation);
     assert!(
@@ -457,7 +457,7 @@ fn execute_rejects_when_contract_is_paused_and_preserves_scheduled_op() {
         .with_mut(|ledger| ledger.timestamp += DEFAULT_TIMELOCK_DELAY_SECONDS);
 
     // Pause contract
-    client.pause(&admins);
+    client.pause(&admins, &0);
 
     let result = client.try_execute(&admins.get(0).unwrap(), &operation);
     assert!(
@@ -486,19 +486,19 @@ fn paused_timelock_operations_are_rejected_and_queue_survives() {
     env.ledger()
         .with_mut(|ledger| ledger.timestamp += DEFAULT_TIMELOCK_DELAY_SECONDS);
 
-    client.pause(&admins);
+    client.pause(&admins, &0);
 
     assert_eq!(
         client.try_schedule(&admins, &other, &DEFAULT_TIMELOCK_DELAY_SECONDS),
-        Err(Ok(SettlementError::Paused))
+        Err(Ok(SettlementError::Paused.into()))
     );
     assert_eq!(
         client.try_execute(&admins.get(0).unwrap(), &queued),
-        Err(Ok(SettlementError::Paused))
+        Err(Ok(SettlementError::Paused.into()))
     );
     assert_eq!(
         client.try_cancel(&admins, &queued),
-        Err(Ok(SettlementError::Paused))
+        Err(Ok(SettlementError::Paused.into()))
     );
 
     // Incident-response entry points are not gated by pause.

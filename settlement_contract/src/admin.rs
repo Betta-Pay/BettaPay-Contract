@@ -1315,7 +1315,7 @@ mod tests {
     use crate::policy::MAX_SETTLEMENT_DELAY_LEDGER;
     use crate::tests::setup;
     use crate::SettlementContractClient;
-    use soroban_sdk::testutils::storage::{Instance as _, Persistent as _};
+    use soroban_sdk::testutils::storage::Persistent as _;
     use soroban_sdk::testutils::{Address as _, Ledger};
 
     #[test]
@@ -1397,7 +1397,7 @@ mod tests {
 
     #[test]
     fn cannot_schedule_set_settlement_rule_with_invalid_delay() {
-        let (env, client, admins, merchant) = setup();
+        let (_env, client, admins, merchant) = setup();
         let mut invalid_rule = BOOTSTRAP_DEFAULT_RULE;
         invalid_rule.settlement_delay_ledger = MAX_SETTLEMENT_DELAY_LEDGER + 1;
         let operation = Operation::SetSettlementRule(merchant, invalid_rule);

@@ -5,7 +5,6 @@ use super::setup;
 use crate::errors::SettlementError;
 use crate::policy::MAX_PAYMENTS_PER_MERCHANT;
 use crate::types::DataKey;
-use soroban_sdk::testutils::Address as _;
 use soroban_sdk::{Address, BytesN, Env, Error};
 
 fn reference(env: &Env, byte: u8) -> BytesN<32> {
