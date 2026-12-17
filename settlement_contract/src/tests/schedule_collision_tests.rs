@@ -250,3 +250,22 @@ fn duplicate_and_hash_collision_are_distinct_errors() {
     });
     assert_eq!(stored.operation_xdr, foreign_xdr);
 }
+
+#[test]
+fn get_payment_count_rejects_other_merchant_and_handles_orphaned_merchant() {
+    let (env, client, admins, merchant) = setup();
+    let other_merchant = Address::generate(&env);
+    client.register_merchant(&admins, &merchant);
+    client.register_merchant(&admins, &other_merchant);
+
+    let ref1 = BytesN::from_array(&env, &[9; 32]);
+    client.store_payment_reference(&merchant, &ref1, &1_500);
+
+    let other_signers = soroban_sdk::vec![&env, other_merchant.clone()];
+    assert!(client
+        .try_get_payment_count(&merchant, &other_signers)
+        .is_err());
+
+    client.unregister_merchant(&admins, &merchant);
+    assert_eq!(client.get_payment_count(&merchant, &admins), 1);
+}
