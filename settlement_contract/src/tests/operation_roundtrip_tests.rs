@@ -79,3 +79,40 @@ proptest! {
         prop_assert_eq!(after_hash, before_hash);
     }
 }
+
+#[test]
+fn get_payments_paginates_25_items_and_handles_empty_refs() {
+    let (env, client, admins, merchant) = super::setup();
+    client.register_merchant(&admins, &merchant);
+
+    let mut all_refs: soroban_sdk::Vec<BytesN<32>> = soroban_sdk::Vec::new(&env);
+    for index in 1..=25u8 {
+        let r = BytesN::from_array(&env, &[index; 32]);
+        client.store_payment_reference(&merchant, &r, &(1_000 * (index as i128)));
+        all_refs.push_back(r);
+    }
+
+    let empty_refs: soroban_sdk::Vec<BytesN<32>> = soroban_sdk::Vec::new(&env);
+    let empty_page = client.get_payments(&merchant, &empty_refs, &0, &soroban_sdk::vec![&env]);
+    assert_eq!(empty_page.records.len(), 0);
+    assert_eq!(empty_page.next_cursor, None);
+
+    let past_end = client.get_payments(&merchant, &empty_refs, &100, &soroban_sdk::vec![&env]);
+    assert_eq!(past_end.records.len(), 0);
+    assert_eq!(past_end.next_cursor, None);
+
+    let mut collected_count: u32 = 0;
+    let mut cursor: u32 = 0;
+    while cursor < all_refs.len() {
+        let end = core::cmp::min(cursor + 10, all_refs.len());
+        let mut slice: soroban_sdk::Vec<BytesN<32>> = soroban_sdk::Vec::new(&env);
+        for i in cursor..end {
+            slice.push_back(all_refs.get(i).unwrap());
+        }
+        let page = client.get_payments(&merchant, &slice, &cursor, &soroban_sdk::vec![&env]);
+        assert_eq!(page.records.len(), end - cursor);
+        collected_count += page.records.len();
+        cursor = end;
+    }
+    assert_eq!(collected_count, 25);
+}
