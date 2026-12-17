@@ -6,6 +6,8 @@ resolver = "2"
 edition = "2021"
 license = "MIT"
 publish = false
+# MSRV: matches rust-toolchain.toml and the CI toolchain; no newer syntax or std features.
+rust-version = "1.85.0"
 
 [workspace.dependencies]
 soroban-sdk = "21.7.7"
