@@ -2188,3 +2188,23 @@ fn register_merchant_accepts_valid_address() {
     client.register_merchant(&admins, &merchant);
     assert!(client.is_merchant_registered(&merchant));
 }
+
+#[test]
+fn settlement_migrate_idempotency_and_paused_rejection() {
+    let (env, client, admins, _merchant) = setup();
+
+    client.pause(&admins, &0);
+    assert_eq!(
+        client.try_migrate(&admins).unwrap_err().unwrap(),
+        SettlementError::Paused.into()
+    );
+    client.unpause(&admins);
+
+    client.migrate(&admins);
+    client.migrate(&admins);
+
+    let stored_version: Option<u32> = env.as_contract(&client.address, || {
+        env.storage().instance().get(&DataKey::SchemaVersion)
+    });
+    assert_eq!(stored_version, Some(CURRENT_SCHEMA_VERSION));
+}
