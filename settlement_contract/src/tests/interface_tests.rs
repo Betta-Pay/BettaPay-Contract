@@ -166,7 +166,7 @@ fn get_capabilities_returns_current_flag_set() {
 fn pause_allows_upgrade_and_blocks_payment() {
     let (env, client, admins, merchant) = setup();
     client.register_merchant(&admins, &merchant);
-    client.pause(&admins);
+    client.pause(&admins, &0);
 
     // Upload empty bytes — produces a hash for a wasm with no exports.
     // upgrade must fail with InvalidWasmInterface (13), not Paused (5).
@@ -203,7 +203,7 @@ fn pause_allows_upgrade_and_blocks_payment() {
 fn pause_blocks_payment_and_unpaused_succeeds() {
     let (env, client, admins, merchant) = setup();
     client.register_merchant(&admins, &merchant);
-    client.pause(&admins);
+    client.pause(&admins, &0);
 
     let reference = BytesN::from_array(&env, &[3u8; 32]);
     let result = client.try_store_payment_reference(&merchant, &reference, &1_000);
@@ -267,7 +267,7 @@ fn upgrade_paths_agree_on_interface_check() {
 
 #[test]
 fn fee_ceiling_parity_direct_vs_timelocked() {
-    let (env, client, admins, merchant) = setup();
+    let (_env, client, admins, merchant) = setup();
     client.register_merchant(&admins, &merchant);
 
     // Using a rule that is intentionally out of bounds

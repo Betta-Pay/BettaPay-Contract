@@ -8,14 +8,13 @@ use crate::policy::{
     MAX_PAYMENT_REFERENCE_LEN, PAYMENT_TTL_BUMP, PAYMENT_TTL_THRESHOLD,
 };
 use crate::storage::{
-    assert_admin_and_not_paused, assert_not_paused, assert_payments_readable,
-    decrement_payment_count, increment_payment_count, is_merchant_registered_and_bump_ttl,
-    is_merchant_registered_internal, read_effective_rule, read_min_payment_amount,
-    read_payment_count, read_rule_or_default, read_rule_or_default_no_bump, read_threshold,
+    assert_not_paused, assert_payments_readable, decrement_payment_count, increment_payment_count,
+    is_merchant_registered_and_bump_ttl, is_merchant_registered_internal, read_effective_rule,
+    read_min_payment_amount, read_payment_count, read_rule_or_default_no_bump, read_threshold,
     verify_admin_auth,
 };
 use crate::types::{
-    Bps, DataKey, FeeSplit, PaymentRecord, PaymentsPage, RuleProvenance, SettlementRule,
+    DataKey, FeeSplit, PaymentRecord, PaymentsPage, RuleProvenance, SettlementRule,
 };
 use crate::{SettlementContract, SettlementContractClient};
 
@@ -844,7 +843,7 @@ impl SettlementContract {
             // trap on arithmetic overflow. Check the addition and saturate at
             // `u32::MAX` so a page is always returned; normal cursors are
             // unaffected.
-            Some(cursor.checked_add(refs.len()).unwrap_or(u32::MAX))
+            Some(cursor.saturating_add(refs.len()))
         } else {
             None
         };

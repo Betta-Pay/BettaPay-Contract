@@ -414,7 +414,7 @@ fn schedule_rejects_when_contract_is_paused() {
     let (_env, client, admins, merchant) = setup();
     let operation = Operation::RegisterMerchant(merchant);
 
-    client.pause(&admins);
+    client.pause(&admins, &0);
     assert!(client.is_paused());
 
     let result = client.try_schedule(&admins, &operation, &DEFAULT_TIMELOCK_DELAY_SECONDS);
@@ -433,7 +433,7 @@ fn cancel_rejects_when_contract_is_paused() {
     client.schedule(&admins, &operation, &DEFAULT_TIMELOCK_DELAY_SECONDS);
 
     // Pause contract
-    client.pause(&admins);
+    client.pause(&admins, &0);
 
     let result = client.try_cancel(&admins, &operation);
     assert!(
@@ -457,7 +457,7 @@ fn execute_rejects_when_contract_is_paused_and_preserves_scheduled_op() {
         .with_mut(|ledger| ledger.timestamp += DEFAULT_TIMELOCK_DELAY_SECONDS);
 
     // Pause contract
-    client.pause(&admins);
+    client.pause(&admins, &0);
 
     let result = client.try_execute(&admins.get(0).unwrap(), &operation);
     assert!(
@@ -486,19 +486,19 @@ fn paused_timelock_operations_are_rejected_and_queue_survives() {
     env.ledger()
         .with_mut(|ledger| ledger.timestamp += DEFAULT_TIMELOCK_DELAY_SECONDS);
 
-    client.pause(&admins);
+    client.pause(&admins, &0);
 
     assert_eq!(
         client.try_schedule(&admins, &other, &DEFAULT_TIMELOCK_DELAY_SECONDS),
-        Err(Ok(SettlementError::Paused))
+        Err(Ok(SettlementError::Paused.into()))
     );
     assert_eq!(
         client.try_execute(&admins.get(0).unwrap(), &queued),
-        Err(Ok(SettlementError::Paused))
+        Err(Ok(SettlementError::Paused.into()))
     );
     assert_eq!(
         client.try_cancel(&admins, &queued),
-        Err(Ok(SettlementError::Paused))
+        Err(Ok(SettlementError::Paused.into()))
     );
 
     // Incident-response entry points are not gated by pause.
@@ -1168,7 +1168,10 @@ fn schedule_boundary_test_at_and_above_max_timelock_delay() {
 
     // Exactly at maximum delay must succeed
     let result_at = client.try_schedule(&admins, &operation, &MAX_TIMELOCK_DELAY_SECONDS);
-    assert!(result_at.is_ok(), "MAX_TIMELOCK_DELAY_SECONDS must be accepted");
+    assert!(
+        result_at.is_ok(),
+        "MAX_TIMELOCK_DELAY_SECONDS must be accepted"
+    );
     let stored = read_scheduled_op(&env, &client, &operation)
         .expect("operation scheduled at MAX_TIMELOCK_DELAY_SECONDS must be stored");
     assert_eq!(
@@ -1487,7 +1490,11 @@ fn dry_run_on_ready_operation_succeeds_without_consuming_the_key() {
 
     assert!(read_scheduled_op(&env, &client, &operation).is_some());
     assert_eq!(client.get_pending_operation_count(), pending_before);
-    assert_eq!(client.get_admin(), admins, "dry_run must not run the operation");
+    assert_eq!(
+        client.get_admin(),
+        admins,
+        "dry_run must not run the operation"
+    );
     // The real execution is still available afterwards.
     client.execute(&admins.get(0).unwrap(), &operation);
     assert!(read_scheduled_op(&env, &client, &operation).is_none());

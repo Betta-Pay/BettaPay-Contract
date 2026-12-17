@@ -372,7 +372,7 @@ fn settlement_and_governance_pause_flags_are_independent() {
     assert!(!gov_client.is_paused());
     assert!(!settle_client.is_paused());
 
-    settle_client.pause(&settle_admins);
+    settle_client.pause(&settle_admins, &0);
     assert!(settle_client.is_paused());
     assert!(!gov_client.is_paused());
 
@@ -394,7 +394,7 @@ fn pausing_settlement_does_not_block_governance_writes_and_vice_versa() {
     let (env, gov_client, gov_admins, settle_client, settle_admins, merchant) = setup_both();
     settle_client.register_merchant(&settle_admins, &merchant);
 
-    settle_client.pause(&settle_admins);
+    settle_client.pause(&settle_admins, &0);
     gov_client.set_fee_config(
         &gov_admins,
         &GovFeeConfig {
@@ -600,7 +600,7 @@ fn multisig_threshold_works_independently_on_both_contracts() {
         "governance rejects sub-threshold signers"
     );
 
-    let result_settle = settle_client.try_pause(&one_signer);
+    let result_settle = settle_client.try_pause(&one_signer, &0);
     assert!(
         result_settle.is_err(),
         "settlement rejects sub-threshold signers"
@@ -1609,8 +1609,7 @@ fn payments_survive_broken_governance_with_cached_config() {
     assert_eq!(split.network_fee_amount, 50);
     assert_eq!(split.merchant_payout_amount, 9_700);
 
-    let panicking_gov =
-        super::register_governance_with_mode(&env, super::MockGovMode::Trap);
+    let panicking_gov = super::register_governance_with_mode(&env, super::MockGovMode::Trap);
     env.as_contract(&settle_id, || {
         env.storage()
             .instance()
@@ -1740,20 +1739,30 @@ fn end_to_end_payment_lifecycle_asserts_event_order() {
             continue;
         }
         let sym = Symbol::from_val(&env, &event_topics.get(0).unwrap());
-        if sym == Symbol::new(&env, bettapay_common::events::MERCHANT_REGISTERED_EVENT) && reg_idx.is_none()
+        if sym == Symbol::new(&env, bettapay_common::events::MERCHANT_REGISTERED_EVENT)
+            && reg_idx.is_none()
         {
             reg_idx = Some(i);
         }
-        if sym == Symbol::new(&env, bettapay_common::events::SETTLEMENT_RULE_UPDATED_EVENT) && rule_idx.is_none()
+        if sym == Symbol::new(&env, bettapay_common::events::SETTLEMENT_RULE_UPDATED_EVENT)
+            && rule_idx.is_none()
         {
             rule_idx = Some(i);
         }
-        if sym == Symbol::new(&env, bettapay_common::events::PAYMENT_STORED_EVENT) && pay_idx.is_none() {
+        if sym == Symbol::new(&env, bettapay_common::events::PAYMENT_STORED_EVENT)
+            && pay_idx.is_none()
+        {
             pay_idx = Some(i);
         }
     }
-    assert!(reg_idx.is_some(), "merchant_registered event must be emitted");
-    assert!(rule_idx.is_some(), "settlement_rule_updated event must be emitted");
+    assert!(
+        reg_idx.is_some(),
+        "merchant_registered event must be emitted"
+    );
+    assert!(
+        rule_idx.is_some(),
+        "settlement_rule_updated event must be emitted"
+    );
     assert!(pay_idx.is_some(), "payment_stored event must be emitted");
     assert!(
         reg_idx.unwrap() < rule_idx.unwrap(),
@@ -1810,7 +1819,8 @@ fn both_contracts_deployed_together_enforce_governance_fees_on_payment() {
     assert_eq!(record.platform_fee_bps, settlement_rule.platform_fee_bps);
     assert_eq!(record.network_fee_bps, settlement_rule.network_fee_bps);
 
-    let expected_platform = (amount * settlement_rule.platform_fee_bps as i128 + 10_000 - 1) / 10_000;
+    let expected_platform =
+        (amount * settlement_rule.platform_fee_bps as i128 + 10_000 - 1) / 10_000;
     let expected_network = (amount * settlement_rule.network_fee_bps as i128 + 10_000 - 1) / 10_000;
     let expected_merchant = (amount - expected_platform - expected_network).max(0);
 
@@ -1824,7 +1834,13 @@ fn both_contracts_deployed_together_enforce_governance_fees_on_payment() {
 
     // Both rules are stored for later reference.
     assert_eq!(gov_client.get_fee_config().unwrap().platform_fee_bps, 200);
-    assert_eq!(settle_client.get_settlement_rule(&merchant).unwrap().platform_fee_bps, 150);
+    assert_eq!(
+        settle_client
+            .get_settlement_rule(&merchant)
+            .unwrap()
+            .platform_fee_bps,
+        150
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -1842,7 +1858,7 @@ fn default_rule_auto_settle_round_trips_to_effective_rule_and_payment() {
     client.register_merchant(&admins, &merchant);
 
     // Documented baseline: the bootstrap rule never auto-settles.
-    assert!(!BOOTSTRAP_DEFAULT_RULE.auto_settle);
+    const { assert!(!BOOTSTRAP_DEFAULT_RULE.auto_settle) };
     assert!(!client.get_effective_rule(&merchant).auto_settle);
 
     for (i, auto_settle) in [true, false].into_iter().enumerate() {

@@ -213,13 +213,10 @@ mod tests {
     #[test]
     fn error_code_registry_matches_error_sources() {
         let markdown = include_str!("../../docs/ERROR_CODE_REGISTRY.md");
-        let settlement_source =
-            include_str!("../../settlement_contract/src/errors.rs");
-        let governance_source =
-            include_str!("../../governance_contract/src/lib.rs");
+        let settlement_source = include_str!("../../settlement_contract/src/errors.rs");
+        let governance_source = include_str!("../../governance_contract/src/lib.rs");
 
-        let mut documented_shared =
-            registry_entries(markdown, "Shared Error Codes (1-99)");
+        let mut documented_shared = registry_entries(markdown, "Shared Error Codes (1-99)");
         documented_shared.sort_by_key(|(_, code)| *code);
         let mut actual_shared = SHARED_CODES
             .iter()
@@ -231,8 +228,7 @@ mod tests {
         let mut documented_governance =
             registry_entries(markdown, "Governance Contract Errors (200-299)");
         documented_governance.sort_by_key(|(_, code)| *code);
-        let mut actual_governance =
-            enum_entries(governance_source, "GovernanceError");
+        let mut actual_governance = enum_entries(governance_source, "GovernanceError");
         actual_governance.retain(|(_, code)| *code >= 200);
         actual_governance.sort_by_key(|(_, code)| *code);
         assert_eq!(documented_governance, actual_governance);
@@ -240,8 +236,7 @@ mod tests {
         let mut documented_settlement =
             registry_entries(markdown, "Settlement Contract Errors (300-399)");
         documented_settlement.sort_by_key(|(_, code)| *code);
-        let mut actual_settlement =
-            enum_entries(settlement_source, "SettlementError");
+        let mut actual_settlement = enum_entries(settlement_source, "SettlementError");
         actual_settlement.retain(|(_, code)| *code >= 300);
         actual_settlement.sort_by_key(|(_, code)| *code);
         assert_eq!(documented_settlement, actual_settlement);
@@ -281,7 +276,9 @@ mod tests {
     }
 
     #[test]
-    #[should_panic(expected = "reserved for shared concept `SameAdmin` but is also used here for `WrongName`")]
+    #[should_panic(
+        expected = "reserved for shared concept `SameAdmin` but is also used here for `WrongName`"
+    )]
     fn assert_no_code_collisions_detects_mismatched_name() {
         let invalid: &[(&str, u32)] = &[("WrongName", 18)];
         assert_no_code_collisions(invalid, GOVERNANCE_RANGE_START);
@@ -295,12 +292,11 @@ mod tests {
     }
 
     #[test]
-    #[should_panic(expected = "duplicate code 200 shared between `AnchorMissing` and `DuplicateAnchor`")]
+    #[should_panic(
+        expected = "duplicate code 200 shared between `AnchorMissing` and `DuplicateAnchor`"
+    )]
     fn assert_no_code_collisions_detects_duplicate_contract_codes() {
-        let invalid: &[(&str, u32)] = &[
-            ("AnchorMissing", 200),
-            ("DuplicateAnchor", 200),
-        ];
+        let invalid: &[(&str, u32)] = &[("AnchorMissing", 200), ("DuplicateAnchor", 200)];
         assert_no_code_collisions(invalid, GOVERNANCE_RANGE_START);
     }
 
@@ -315,11 +311,7 @@ mod tests {
         let gaps = find_code_gaps(table, SETTLEMENT_RANGE_START);
         assert_eq!(gaps, alloc::vec![301, 304, 305]);
 
-        let contiguous: &[(&str, u32)] = &[
-            ("CodeA", 300),
-            ("CodeB", 301),
-            ("CodeC", 302),
-        ];
+        let contiguous: &[(&str, u32)] = &[("CodeA", 300), ("CodeB", 301), ("CodeC", 302)];
         let gaps = find_code_gaps(contiguous, SETTLEMENT_RANGE_START);
         assert!(gaps.is_empty());
     }

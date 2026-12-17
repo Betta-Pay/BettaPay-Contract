@@ -8,8 +8,8 @@ use bettapay_common::{
 
 use crate::errors::SettlementError;
 use crate::policy::{
-    BOOTSTRAP_DEFAULT_RULE, CURRENT_SCHEMA_VERSION, MERCHANT_TTL_BUMP, MERCHANT_TTL_THRESHOLD,
-    READ_INSTANCE_TTL_BUMP, READ_INSTANCE_TTL_THRESHOLD, RULE_TTL_BUMP, RULE_TTL_THRESHOLD,
+    BOOTSTRAP_DEFAULT_RULE, MERCHANT_TTL_BUMP, MERCHANT_TTL_THRESHOLD, READ_INSTANCE_TTL_BUMP,
+    READ_INSTANCE_TTL_THRESHOLD, RULE_TTL_BUMP, RULE_TTL_THRESHOLD,
 };
 use crate::types::{DataKey, EffectiveRule, GovFeeConfig, RuleProvenance, SettlementRule};
 
@@ -309,7 +309,9 @@ pub(crate) fn read_payment_count(env: &Env, merchant: &Address) -> u32 {
 pub(crate) fn increment_payment_count(env: &Env, merchant: &Address) {
     let key = DataKey::PaymentCount(merchant.clone());
     let count = read_payment_count(env, merchant);
-    env.storage().persistent().set(&key, &count.saturating_add(1));
+    env.storage()
+        .persistent()
+        .set(&key, &count.saturating_add(1));
     env.storage()
         .persistent()
         .extend_ttl(&key, MERCHANT_TTL_THRESHOLD, MERCHANT_TTL_BUMP);
@@ -599,11 +601,9 @@ pub(crate) fn read_governance_fee_rule(env: &Env) -> Option<SettlementRule> {
 fn governance_fee_config_in_bounds(config: &GovFeeConfig) -> bool {
     let platform = config.platform_fee_bps;
     let network = config.network_fee_bps;
-    platform >= MIN_FEE_BPS
-        && platform <= MAX_FEE_BPS
+    (MIN_FEE_BPS..=MAX_FEE_BPS).contains(&platform)
         && platform <= BPS_DENOMINATOR
-        && network >= MIN_FEE_BPS
-        && network <= MAX_FEE_BPS
+        && (MIN_FEE_BPS..=MAX_FEE_BPS).contains(&network)
         && network <= BPS_DENOMINATOR
         && platform
             .checked_add(network)
@@ -958,8 +958,8 @@ mod payment_count_tests {
     //! the pending-operation counter, instead of trapping on unchecked `+ 1`.
 
     use super::{
-        increment_pending_operation_count, increment_payment_count, read_pending_operation_count,
-        read_payment_count,
+        increment_payment_count, increment_pending_operation_count, read_payment_count,
+        read_pending_operation_count,
     };
     use crate::tests::setup;
     use crate::types::DataKey;

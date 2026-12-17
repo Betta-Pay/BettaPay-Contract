@@ -38,11 +38,6 @@ fn make_rule(platform_fee_bps: u32, network_fee_bps: u32, delay: u32) -> Settlem
     }
 }
 
-/// Compares two SettlementRule values directly.
-fn rules_equal(a: &SettlementRule, b: &SettlementRule) -> bool {
-    a == b
-}
-
 /// Establishes a known instance-TTL baseline of exactly `READ_INSTANCE_TTL_BUMP`
 /// ledgers from the current sequence, then advances the ledger far enough that
 /// the remaining TTL drops below `READ_INSTANCE_TTL_THRESHOLD` — without letting
@@ -522,7 +517,7 @@ fn payment_read_entrypoints_bump_the_payment_ttl() {
 
 #[test]
 fn get_settlement_rule_no_bump_returns_same_rule_without_extending_ttl() {
-    let (env, client, admins, merchant) = setup();
+    let (_env, client, admins, merchant) = setup();
 
     let expected = client.get_settlement_rule(&merchant);
     assert!(expected.is_none(), "setup must not set a merchant rule");
@@ -934,10 +929,7 @@ fn reregistration_falls_back_to_default_rule_not_old_merchant_rule() {
         })
     };
     assert!(has_rule());
-    assert_eq!(
-        client.get_effective_rule(&merchant),
-        merchant_rule
-    );
+    assert_eq!(client.get_effective_rule(&merchant), merchant_rule);
 
     client.unregister_merchant(&admins, &merchant);
     assert!(!has_rule(), "unregister must remove DataKey::Rule");

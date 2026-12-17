@@ -83,7 +83,7 @@ pub fn probe_supports_interface(env: &Env, new_wasm_hash: &BytesN<32>, version: 
 mod tests {
     use super::*;
     use soroban_sdk::testutils::Ledger;
-    use soroban_sdk::{contract, testutils::Address as _, Bytes};
+    use soroban_sdk::Bytes;
 
     fn settlement_wasm(env: &Env) -> Bytes {
         Bytes::from_slice(
