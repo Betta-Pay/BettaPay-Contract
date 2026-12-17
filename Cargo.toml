@@ -22,6 +22,9 @@ panic = "abort"
 codegen-units = 1
 lto = true
 
+[profile.release.package."*"]
+opt-level = "z"
+
 [profile.release-with-logs]
 inherits = "release"
 debug = true
