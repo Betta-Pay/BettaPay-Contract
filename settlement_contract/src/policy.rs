@@ -27,7 +27,12 @@ pub const MAX_SETTLEMENT_DELAY_LEDGER: u32 = 100_000;
 pub const FALLBACK_SETTLEMENT_DELAY_LEDGER: u32 = 17280;
 
 /// Maximum number of payments that can be retrieved (`get_payments`) or
-/// pruned (`prune_payments`) in a single batch call
+/// pruned (`prune_payments`) in a single batch call.
+///
+/// Safe maximum (issue #1278): a full batch of this size is measured by
+/// `max_batch_get_and_prune_stay_below_half_of_mainnet_limits` and must stay
+/// below half of Soroban's per-transaction CPU (100M instructions) and memory
+/// (40 MiB) limits. Raise it only together with that test's result.
 pub const MAX_PAYMENTS_BATCH: u32 = 100;
 
 /// Maximum number of scheduled operations that `cancel_all` may cancel in a
