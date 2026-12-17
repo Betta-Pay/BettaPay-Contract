@@ -464,22 +464,50 @@ a stale or malformed `CODEOWNERS` fails CI rather than rotting silently.
 
 ## Pull Request Checklist
 
-Before requesting review, confirm:
+Before opening or requesting review on a pull request (targeting `develop`), run the local checks that match active CI (`.github/workflows/tests.yml`, `.github/workflows/clippy.yml`, and `.github/workflows/security.yml`):
 
-- [ ] `cargo fmt --all --check` passes
+```bash
+# 1. Formatting and compilation
+cargo fmt --all --check
+cargo clippy --workspace --all-targets --all-features -- -D warnings
+
+# 2. Build release WASM BEFORE running the full test suite (required by WASM upgrade/integration tests)
+cargo build --target wasm32-unknown-unknown --release
+cargo test --workspace
+
+# 3. Dependency and supply-chain policy
+cargo deny check
+
+# 4. Documentation, parity, snapshot, script, and WASM-size gates
+bash scripts/tests/tooling_smoke_test.sh
+make check_codeowners
+make check_interface_parity
+make check_storage_docs
+make check_constants
+make check_snapshots
+make docs_check
+make wasm_size
+```
+
+### Registry & Documentation Sync Rules
+
+- **Error codes:** Any added, renamed, or removed variant in `SettlementError`, `GovernanceError`, or `bettapay_common` must be synchronized with [`docs/ERROR_CODE_REGISTRY.md`](docs/ERROR_CODE_REGISTRY.md) in the same pull request.
+- **Event topics:** Any new or modified contract event topic or payload must be documented in [`docs/event-topics.md`](docs/event-topics.md) so off-chain indexers stay aligned.
+- **Storage & TTL constants:** Changes to storage keys or TTL constants in `bettapay_common/src/constants.rs` or `settlement_contract/src/policy.rs` must update [`docs/storage-key-ownership.md`](docs/storage-key-ownership.md) and [`docs/STORAGE_AND_TTL.md`](docs/STORAGE_AND_TTL.md).
+
+### Checklist
+
+- [ ] `cargo fmt --all --check` passes (uses checked-in [`rustfmt.toml`](rustfmt.toml))
 - [ ] `cargo clippy --workspace --all-targets --all-features -- -D warnings` passes
+- [ ] `cargo build --target wasm32-unknown-unknown --release` succeeds before `cargo test --workspace`
 - [ ] `cargo test --workspace` passes
-- [ ] `bash scripts/tests/tooling_smoke_test.sh` passes
-- [ ] `bash scripts/check_codeowners.sh` passes (if you touched `CODEOWNERS` or an owned path)
-- [ ] `make wasm_size` succeeds
-- [ ] New behavior has corresponding unit tests
-- [ ] Snapshot changes (if any) are intentional and documented
-- [ ] PR description references the related issue (e.g. `Closes #125`)
-
-Formatting uses the checked-in [`rustfmt.toml`](rustfmt.toml) configuration;
-`make fmt` runs the same workspace-wide `cargo fmt --all --check` command used
-in CI.
-- [ ] If your change touches a path listed in [`CODEOWNERS`](CODEOWNERS), you've flagged it for the mapped owner(s)
+- [ ] `cargo deny check` passes
+- [ ] `docs/ERROR_CODE_REGISTRY.md` updated if any error code changed
+- [ ] `docs/event-topics.md` updated if any event topic or payload changed
+- [ ] `bash scripts/tests/tooling_smoke_test.sh`, `make check_interface_parity`, `make check_storage_docs`, `make check_constants`, `make check_snapshots`, `make docs_check`, and `make wasm_size` pass
+- [ ] New behavior has corresponding unit tests and intentional snapshot updates are documented
+- [ ] If your change touches a path listed in [`CODEOWNERS`](CODEOWNERS), you've flagged the mapped owner(s)
+- [ ] PR targets `develop` and references the related issue (e.g. `Closes #125`)
 
 ## Commit Message Conventions
 
