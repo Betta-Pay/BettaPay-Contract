@@ -85,6 +85,21 @@ assert_contract_id() {
   fi
 }
 
+# Print the value of `pub const NAME: u32 = N;` from a Rust source file.
+read_rust_u32() {
+  local file="$1" name="$2"
+  assert_file_exists "$file"
+  sed -n "s/^pub const ${name}: u32 = \([0-9_]*\);.*/\1/p" "$file" | tr -d '_'
+}
+
+assert_reason_code() {
+  local reason="$1" max="$2"
+  if [[ ! "$reason" =~ ^[0-9]{1,9}$ ]] || ((10#$reason > max)); then
+    log_error "Assertion failed: reason code '$reason' must be an integer from 0 to $max."
+    exit 1
+  fi
+}
+
 # Invoke a contract's multisig-aware init entry point. Keeping the shared flags
 # here prevents deployment scripts from drifting from the contract interface.
 # Usage: invoke_contract_init CONTRACT_ID SOURCE DEPLOYER ADMINS THRESHOLD [EXTRA_INIT_ARGS...]
