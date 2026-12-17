@@ -16,6 +16,7 @@ else
   # Minimal fallback logging if common.sh is unavailable
   log_info() { echo "[INFO] $1"; }
   log_success() { echo "[SUCCESS] $1"; }
+  # shellcheck disable=SC2317
   log_warn() { echo "[WARNING] $1"; }
   log_error() { echo "[ERROR] $1" >&2; }
 fi

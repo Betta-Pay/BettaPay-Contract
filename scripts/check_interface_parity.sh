@@ -47,7 +47,7 @@ SOROBAN_SOURCE="${SOROBAN_SOURCE:-bettapay-admin}"
 
 usage() {
   sed -n '3,31p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
-  exit 0
+  exit "${1:-0}"
 }
 
 while [[ $# -gt 0 ]]; do
@@ -64,8 +64,7 @@ while [[ $# -gt 0 ]]; do
       usage ;;
     *)
       log_error "Unknown option: $1"
-      usage
-      exit 1 ;;
+      usage 1 ;;
   esac
 done
 

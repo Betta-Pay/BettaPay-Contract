@@ -47,6 +47,10 @@ export_events:
 list_pending_ops:
 	@bash scripts/list_pending_ops.sh $(ARGS)
 
+.PHONY: shellcheck
+shellcheck:
+	shellcheck scripts/*.sh scripts/lib/*.sh
+
 .PHONY: fmt test check clippy print_msrv msrv doc coverage check_snapshots test_scripts docs_check wasm_size check_codeowners check_constants all
 
 fmt:
