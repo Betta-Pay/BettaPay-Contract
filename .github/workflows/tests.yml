@@ -12,6 +12,21 @@ env:
   RUSTUP_MAX_RETRIES: 10
 
 jobs:
+  shellcheck:
+    name: ShellCheck
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # shellcheck is preinstalled on ubuntu-latest. -x follows the
+      # `source lib/common.sh` lines; --severity=warning fails the job on
+      # warnings and errors while leaving info/style notes advisory.
+      - name: Lint shell scripts
+        run: |
+          shellcheck --version
+          shellcheck -x --source-path=SCRIPTDIR --severity=warning \
+            scripts/*.sh scripts/lib/*.sh
+
   tests:
     runs-on: ubuntu-latest
     strategy:
@@ -159,5 +174,12 @@ jobs:
           key: ${{ hashFiles('Cargo.lock') }}
           cache-on-failure: true
 
-      - name: Build docs with warnings as errors
+      # Public API docs: what `cargo doc` users and docs.rs-style builds see.
+      # Catches public docs that link to private items.
+      - name: Build public docs with warnings as errors
+        run: cargo doc --no-deps --workspace
+        env:
+          RUSTDOCFLAGS: "-D warnings"
+
+      - name: Build docs with warnings as errors (private items included)
         run: make doc

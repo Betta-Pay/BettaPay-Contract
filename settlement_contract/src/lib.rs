@@ -269,14 +269,14 @@
 //!
 //! ## Module Layout
 //!
-//! - [`types`] — shared contract data types (`SettlementRule`, `PaymentRecord`, `FeeSplit`, `Operation`, `DataKey`, ...).
+//! - `types` — shared contract data types (`SettlementRule`, `PaymentRecord`, `FeeSplit`, `Operation`, `DataKey`, ...).
 //! - [`policy`] — protocol constants, TTL thresholds/bumps, timelock delays, and default rule configurations.
-//! - [`errors`] — the [`SettlementError`] enum.
-//! - [`storage`] — low-level storage read/validate helpers shared across entry points.
-//! - [`admin`] — init, admin transfer/recovery, pause/unpause, upgrade, scheduled-operation execution.
-//! - [`merchant`] — merchant registration.
-//! - [`settlement`] — settlement rule configuration (per-merchant and global default).
-//! - [`payments`] — payment reference storage and fee-split calculation.
+//! - `errors` — the [`SettlementError`] enum.
+//! - `storage` — low-level storage read/validate helpers shared across entry points.
+//! - `admin` — init, admin transfer/recovery, pause/unpause, upgrade, scheduled-operation execution.
+//! - `merchant` — merchant registration.
+//! - `settlement` — settlement rule configuration (per-merchant and global default).
+//! - `payments` — payment reference storage and fee-split calculation.
 //!
 //! Each of `admin`, `merchant`, `settlement`, and `payments` contributes its own
 //! `#[contractimpl] impl SettlementContract { ... }` block; Soroban merges these

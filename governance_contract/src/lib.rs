@@ -180,7 +180,7 @@
 //! | `sys_param_updated` | System parameter value changed |
 //! | `sys_param_removed` | System parameter removed |
 //! | `fee_config_updated` | Fee configuration changed |
-//! | `anchor_upserted` | Anchor created or replaced for an asset | Data: `(Option<Address> previous, Address current)` |
+//! | `anchor_upserted` | Anchor created or replaced for an asset; data: `(Option<Address> previous, Address current)` |
 //! | `anchor_removed` | Anchor removed for an asset |
 
 // TODO: Refactor flat file structure into modular hierarchy (Issue #84)

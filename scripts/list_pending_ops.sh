@@ -40,8 +40,6 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "${SCRIPT_DIR}/lib/common.sh"
 
-ROOT_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
-
 CONTRACT_ID=""
 START_LEDGER=""
 END_LEDGER=""

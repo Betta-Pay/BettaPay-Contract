@@ -263,7 +263,7 @@ impl SettlementContract {
     ///
     /// # Validation policy (issue #562)
     ///
-    /// `new_governance` is validated by [`validate_governance`] before it is
+    /// `new_governance` is validated by `validate_governance` before it is
     /// stored. The timelocked path (`_update_governance`, reached through
     /// [`Operation::UpdateGovernance`]) routes through the **same** function,
     /// so a governance address cannot bypass validation by taking the
@@ -272,7 +272,7 @@ impl SettlementContract {
     /// just one path, or the two paths will drift apart again.
     ///
     /// Both paths also reject `new_governance` when it equals the currently
-    /// stored address ([`assert_governance_changed`](crate::storage::assert_governance_changed)),
+    /// stored address (`assert_governance_changed`),
     /// so a no-op update cannot emit a redundant `governance_updated` event.
     pub fn update_governance(env: Env, signers: Vec<Address>, new_governance: Address) {
         assert_admin_and_not_paused(&env, &signers);
@@ -442,7 +442,7 @@ impl SettlementContract {
     ///
     /// Verifies admin signatures, validates the new admin set and threshold,
     /// enforces admin/merchant exclusivity, writes the new admin configuration,
-    /// and emits an [`AdminTransferred`](bettapay_common::events::AdminTransferred)
+    /// and emits an [`AdminTransferred`]
     /// event containing the previous `old_admins` set.
     ///
     /// Issue #883: ensures no dead first assignment or shadowed admin binding
@@ -1039,7 +1039,7 @@ impl SettlementContract {
     ///
     /// Mirrors the direct `update_governance` entry point exactly: the new
     /// address must pass [`validate_governance`] and must differ from the
-    /// stored address ([`assert_governance_changed`](crate::storage::assert_governance_changed))
+    /// stored address ([`assert_governance_changed`])
     /// before it is stored. Both paths intentionally share these helpers so
     /// the scheduled path can never enforce a weaker (or different) check
     /// than the direct path.
