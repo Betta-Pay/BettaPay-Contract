@@ -132,7 +132,7 @@ fn cancel_all_blocked_when_paused_and_deduplicates_operations() {
     client.schedule(&admins, &op2, &crate::DEFAULT_TIMELOCK_DELAY_SECONDS);
     assert_eq!(client.get_pending_operation_count(), 2);
 
-    client.pause(&admins);
+    client.pause(&admins, &0);
     let dup_batch = soroban_sdk::vec![&env, op1.clone(), op1.clone()];
     let paused_res = client.try_cancel_all(&admins, &dup_batch);
     assert_eq!(
