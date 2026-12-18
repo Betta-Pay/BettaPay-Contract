@@ -490,15 +490,15 @@ fn paused_timelock_operations_are_rejected_and_queue_survives() {
 
     assert_eq!(
         client.try_schedule(&admins, &other, &DEFAULT_TIMELOCK_DELAY_SECONDS),
-        Err(Ok(SettlementError::Paused.into()))
+        Err(Ok(contract_error(SettlementError::Paused)))
     );
     assert_eq!(
         client.try_execute(&admins.get(0).unwrap(), &queued),
-        Err(Ok(SettlementError::Paused.into()))
+        Err(Ok(contract_error(SettlementError::Paused)))
     );
     assert_eq!(
         client.try_cancel(&admins, &queued),
-        Err(Ok(SettlementError::Paused.into()))
+        Err(Ok(contract_error(SettlementError::Paused)))
     );
 
     // Incident-response entry points are not gated by pause.
