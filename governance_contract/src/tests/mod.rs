@@ -107,11 +107,35 @@ fn executes_contract_wasm_upgrade_successfully() {
 }
 
 #[test]
-#[should_panic(expected = "Error(Contract, #1)")]
 fn governance_rejects_double_initialization() {
     let (env, client, admins, recovery) = setup();
     let deployer = Address::generate(&env);
-    client.init(&deployer, &admins, &2, &recovery);
+    
+    // Second init attempt should fail with AlreadyInitialized (1) regardless of auth
+    let result = client.try_init(&deployer, &admins, &2, &recovery);
+    assert_eq!(
+        result.unwrap_err().unwrap(),
+        GovernanceError::AlreadyInitialized.into(),
+        "Second initialization must return AlreadyInitialized"
+    );
+    
+    // Even with different admins and without auth, should still fail
+    let different_admin = Address::generate(&env);
+    let different_deployer = Address::generate(&env);
+    let result2 = client.try_init(
+        &different_deployer,
+        &vec![&env, different_admin],
+        &1,
+        &recovery,
+    );
+    assert_eq!(
+        result2.unwrap_err().unwrap(),
+        GovernanceError::AlreadyInitialized.into(),
+        "Re-initialization attempt must fail even with different params"
+    );
+    
+    // Original config remains untouched
+    assert_eq!(client.get_admin(), admins);
 }
 
 #[test]
@@ -342,7 +366,6 @@ fn sets_fee_config() {
 }
 
 #[test]
-#[should_panic(expected = "Error(Contract, #5)")]
 fn set_fee_config_blocked_when_paused() {
     let (_env, client, admins, _recovery) = setup();
     let cfg = FeeConfig {
@@ -351,7 +374,12 @@ fn set_fee_config_blocked_when_paused() {
     };
 
     client.pause(&admins);
-    client.set_fee_config(&admins, &cfg);
+    let result = client.try_set_fee_config(&admins, &cfg);
+    assert_eq!(
+        result.unwrap_err().unwrap(),
+        GovernanceError::Paused.into(),
+        "set_fee_config must return Paused (5) when contract is paused"
+    );
 }
 
 #[test]
@@ -370,9 +398,22 @@ fn set_fee_config_checks_paused_before_auth_and_validation() {
 }
 
 #[test]
-#[should_panic(expected = "Error(Contract, #3)")]
 fn set_fee_config_rejects_signatures_below_threshold_when_not_paused() {
     let (env, client, admins, _recovery) = setup();
+    let cfg = FeeConfig {
+        platform_fee_bps: 120,
+        network_fee_bps: 35,
+    };
+    // setup() creates 2 admins with threshold 2
+    let single_signer = vec![&env, admins.get(0).unwrap()];
+
+    let result = client.try_set_fee_config(&single_signer, &cfg);
+    assert_eq!(
+        result.unwrap_err().unwrap(),
+        GovernanceError::Unauthorized.into(),
+        "set_fee_config must return Unauthorized (3) when signers below threshold"
+    );
+}
     let cfg = FeeConfig {
         platform_fee_bps: 120,
         network_fee_bps: 35,
