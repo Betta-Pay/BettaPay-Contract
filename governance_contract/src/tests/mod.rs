@@ -243,20 +243,62 @@ fn governance_rejects_zero_threshold_init() {
 }
 
 #[test]
-#[should_panic(expected = "Error(Contract, #6)")]
-fn governance_rejects_zero_address_admin_transfer() {
+fn transfer_admin_rejects_invalid_and_unchanged_admin_sets_with_typed_errors() {
     let (env, client, admins, _recovery) = setup();
     let zero_address = bettapay_common::storage::zero_address(&env);
+    let duplicate = Address::generate(&env);
 
-    client.transfer_admin(&admins, &vec![&env, zero_address], &1);
-}
+    let empty_admins = vec![&env];
+    assert_eq!(
+        client
+            .try_transfer_admin(&admins, &empty_admins, &1)
+            .unwrap_err()
+            .unwrap(),
+        GovernanceError::InvalidAdmin.into()
+    );
 
-#[test]
-#[should_panic(expected = "Error(Contract, #18)")]
-fn rejects_same_admin_transfer() {
-    let (_env, client, admins, _recovery) = setup();
-    let threshold = client.get_threshold();
-    client.transfer_admin(&admins, &admins, &threshold);
+    let duplicate_admins = vec![&env, duplicate.clone(), duplicate];
+    assert_eq!(
+        client
+            .try_transfer_admin(&admins, &duplicate_admins, &1)
+            .unwrap_err()
+            .unwrap(),
+        GovernanceError::InvalidAdmin.into()
+    );
+
+    let zero_admin = vec![&env, zero_address];
+    assert_eq!(
+        client
+            .try_transfer_admin(&admins, &zero_admin, &1)
+            .unwrap_err()
+            .unwrap(),
+        GovernanceError::InvalidAdmin.into()
+    );
+
+    let replacement = vec![&env, Address::generate(&env)];
+    assert_eq!(
+        client
+            .try_transfer_admin(&admins, &replacement, &0)
+            .unwrap_err()
+            .unwrap(),
+        GovernanceError::InvalidThreshold.into()
+    );
+    assert_eq!(
+        client
+            .try_transfer_admin(&admins, &replacement, &2)
+            .unwrap_err()
+            .unwrap(),
+        GovernanceError::InvalidThreshold.into()
+    );
+
+    let current_threshold = client.get_threshold();
+    assert_eq!(
+        client
+            .try_transfer_admin(&admins, &admins, &current_threshold)
+            .unwrap_err()
+            .unwrap(),
+        GovernanceError::SameAdmin.into()
+    );
 }
 
 #[test]
@@ -681,11 +723,30 @@ proptest! {
 }
 
 #[test]
-#[should_panic]
-fn rejects_removing_unknown_anchor() {
+fn remove_anchor_rejects_missing_paused_and_unauthorized_requests() {
     let (env, client, admins, _recovery) = setup();
     let missing_asset = Address::generate(&env);
-    client.remove_anchor(&admins, &missing_asset);
+
+    let missing = client.try_remove_anchor(&admins, &missing_asset);
+    assert_eq!(
+        missing.unwrap_err().unwrap(),
+        GovernanceError::AnchorMissing.into()
+    );
+
+    client.pause(&admins);
+    let paused = client.try_remove_anchor(&admins, &missing_asset);
+    assert_eq!(
+        paused.unwrap_err().unwrap(),
+        GovernanceError::Paused.into()
+    );
+
+    client.unpause(&admins);
+    let one_signer = vec![&env, admins.get(0).unwrap()];
+    let unauthorized = client.try_remove_anchor(&one_signer, &missing_asset);
+    assert_eq!(
+        unauthorized.unwrap_err().unwrap(),
+        GovernanceError::Unauthorized.into()
+    );
 }
 
 #[test]
@@ -860,43 +921,23 @@ fn gov_two_of_two_can_lower_threshold() {
 // Authorized caller setting a threshold above the admin count must surface
 // `InvalidThreshold` (#14).
 #[test]
-#[should_panic(expected = "Error(Contract, #14)")]
 fn change_threshold_above_admin_count_rejects_with_invalid_threshold() {
-    let env = Env::default();
-    env.mock_all_auths();
-
-    let a1 = Address::generate(&env);
-    let a2 = Address::generate(&env);
-    let admins = vec![&env, a1.clone(), a2.clone()];
-    let recovery = Address::generate(&env);
-
-    let contract_id = env.register_contract(None, GovernanceContract);
-    let client = GovernanceContractClient::new(&env, &contract_id);
-    let deployer = Address::generate(&env);
-    client.init(&deployer, &admins, &1, &recovery);
-
-    // Threshold 3 > admins.len() 2 — authorized caller receives InvalidThreshold.
-    client.change_threshold(&admins, &3);
+    let (env, client, admins, _recovery) = setup_with(3, 2);
+    let result = client.try_change_threshold(&admins, &4);
+    assert_eq!(
+        result.unwrap_err().unwrap(),
+        GovernanceError::InvalidThreshold.into()
+    );
 }
 
-// Authorized caller setting threshold == 0 must surface `InvalidThreshold` (#14).
 #[test]
-#[should_panic(expected = "Error(Contract, #14)")]
 fn change_threshold_zero_rejects_with_invalid_threshold() {
-    let env = Env::default();
-    env.mock_all_auths();
-
-    let a1 = Address::generate(&env);
-    let a2 = Address::generate(&env);
-    let admins = vec![&env, a1.clone(), a2.clone()];
-    let recovery = Address::generate(&env);
-
-    let contract_id = env.register_contract(None, GovernanceContract);
-    let client = GovernanceContractClient::new(&env, &contract_id);
-    let deployer = Address::generate(&env);
-    client.init(&deployer, &admins, &2, &recovery);
-
-    client.change_threshold(&admins, &0);
+    let (_env, client, admins, _recovery) = setup_with(3, 2);
+    let result = client.try_change_threshold(&admins, &0);
+    assert_eq!(
+        result.unwrap_err().unwrap(),
+        GovernanceError::InvalidThreshold.into()
+    );
 }
 
 #[test]
@@ -934,6 +975,7 @@ fn change_threshold_exact_quorum_boundary() {
     let (env, client, admins, _recovery) = setup_with(3, 2);
     let one_signer = vec![&env, admins.get(0).unwrap()];
     let two_signers = vec![&env, admins.get(0).unwrap(), admins.get(1).unwrap()];
+    let three_signers = admins.clone();
 
     // current_threshold - 1 signers is rejected with Unauthorized.
     let res = client.try_change_threshold(&one_signer, &3);
@@ -945,6 +987,14 @@ fn change_threshold_exact_quorum_boundary() {
     // Exactly current_threshold (2) signers succeeds without requiring current_threshold + 1.
     client.change_threshold(&two_signers, &3);
     assert_eq!(client.get_threshold(), 3);
+
+    let below_new_threshold = client.try_change_threshold(&two_signers, &1);
+    assert_eq!(
+        below_new_threshold.unwrap_err().unwrap(),
+        GovernanceError::Unauthorized.into()
+    );
+    client.change_threshold(&three_signers, &2);
+    assert_eq!(client.get_threshold(), 2);
 }
 
 // -----------------------------------------------------------------------
@@ -1977,6 +2027,9 @@ fn update_system_param_allowed_while_paused() {
     let key = Symbol::new(&env, BYPASS_GOV_FEES_PARAM);
     client.update_system_param(&admins, &key, &1);
     assert_eq!(client.get_system_param(&key), Some(1));
+
+    client.update_system_param(&admins, &key, &0);
+    assert_eq!(client.get_system_param(&key), Some(0));
 }
 
 /// Issue #1069: pause exemption does not relax auth.
