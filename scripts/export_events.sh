@@ -110,6 +110,21 @@ for value in "$START_LEDGER" "$END_LEDGER"; do
   fi
 done
 
+if [ -n "$START_LEDGER" ] && [ -n "$END_LEDGER" ] && [ "$((10#$START_LEDGER))" -gt "$((10#$END_LEDGER))" ]; then
+  log_error "--start-ledger ($START_LEDGER) must not be greater than --end-ledger ($END_LEDGER)."
+  exit 1
+fi
+
+if [ -z "$FROM_FILE" ] && [[ ! "$SOROBAN_RPC_URL" =~ ^https?://[^[:space:]]+$ ]]; then
+  log_error "Invalid RPC URL '$SOROBAN_RPC_URL' (expected http:// or https://)."
+  exit 1
+fi
+
+if [ -n "$OUTPUT" ] && [ ! -d "$(dirname "$OUTPUT")" ]; then
+  log_error "Output directory for '$OUTPUT' does not exist."
+  exit 1
+fi
+
 if [[ ! "$PAGE_LIMIT" =~ ^0*[1-9][0-9]*$ ]]; then
   log_error "--limit must be a positive integer (got '$PAGE_LIMIT')."
   exit 1

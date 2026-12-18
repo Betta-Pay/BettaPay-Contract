@@ -12,6 +12,8 @@ soroban-sdk = "21.7.7"
 bettapay_common = { version = "0.1.0", path = "bettapay_common" }
 proptest = "1.5"
 
+# Soroban WASM size/safety audit (#1276): keep opt-level = "z", lto, codegen-units = 1,
+# strip = "symbols", panic = "abort" and overflow-checks = true; do not relax them.
 [profile.release]
 opt-level = "z"
 overflow-checks = true

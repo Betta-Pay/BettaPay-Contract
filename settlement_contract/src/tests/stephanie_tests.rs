@@ -196,3 +196,39 @@ fn get_payment_count_rejects_other_merchant_and_handles_orphaned_merchant() {
     client.unregister_merchant(&admins, &merchant);
     assert_eq!(client.get_payment_count(&merchant, &admins), 1);
 }
+
+/// #1279: `cancel_all` at the maximum batch size stays inside the Soroban
+/// per-transaction resource limits (mainnet: 100M CPU instructions, 40 MiB
+/// memory).
+#[test]
+fn cancel_all_at_max_batch_fits_soroban_budget() {
+    const MAINNET_CPU_LIMIT: u64 = 100_000_000;
+    const MAINNET_MEM_LIMIT: u64 = 40 * 1024 * 1024;
+
+    let (env, client, admins, _merchant) = setup();
+
+    let mut batch: Vec<Operation> = Vec::new(&env);
+    for _ in 0..MAX_CANCEL_ALL_BATCH {
+        let op = Operation::TransferAdmin(soroban_sdk::vec![&env, Address::generate(&env)], 1);
+        client.schedule(&admins, &op, &DEFAULT_TIMELOCK_DELAY_SECONDS);
+        batch.push_back(op);
+    }
+    assert_eq!(client.get_pending_operation_count(), MAX_CANCEL_ALL_BATCH);
+
+    // Measure only the cancel_all invocation.
+    env.budget().reset_unlimited();
+    let cancelled = client.cancel_all(&admins, &batch);
+    let cpu = env.budget().cpu_instruction_cost();
+    let mem = env.budget().memory_bytes_cost();
+
+    assert_eq!(cancelled, MAX_CANCEL_ALL_BATCH);
+    assert_eq!(client.get_pending_operation_count(), 0);
+    assert!(
+        cpu < MAINNET_CPU_LIMIT,
+        "cancel_all CPU instructions ({cpu}) exceed the mainnet limit"
+    );
+    assert!(
+        mem < MAINNET_MEM_LIMIT,
+        "cancel_all memory bytes ({mem}) exceed the mainnet limit"
+    );
+}
