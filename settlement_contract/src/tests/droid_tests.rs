@@ -126,3 +126,42 @@ fn get_capabilities_consistent_before_after_init_and_paused() {
     let while_paused = client.get_capabilities();
     assert_eq!(while_paused, before_init);
 }
+
+#[test]
+fn store_payment_reference_validation_zero_duplicate_unregistered_and_paused() {
+    let (env, client, admins, merchant) = setup();
+
+    // 1. All-zero reference is rejected with InvalidPaymentReference (307)
+    let zero_ref = BytesN::from_array(&env, &[0u8; 32]);
+    let res_zero = client.try_store_payment_reference(&merchant, &zero_ref, &1000);
+    assert_eq!(
+        res_zero.unwrap_err().unwrap(),
+        SettlementError::InvalidPaymentReference.into()
+    );
+
+    // 2. Duplicate reference is rejected with DuplicatePaymentReference (303)
+    let valid_ref = BytesN::from_array(&env, &[7u8; 32]);
+    client.store_payment_reference(&merchant, &valid_ref, &1000);
+    let res_dup = client.try_store_payment_reference(&merchant, &valid_ref, &2000);
+    assert_eq!(
+        res_dup.unwrap_err().unwrap(),
+        SettlementError::DuplicatePaymentReference.into()
+    );
+
+    // 3. Unregistered merchant is rejected with MerchantMissing
+    let unregistered = Address::generate(&env);
+    let other_ref = BytesN::from_array(&env, &[9u8; 32]);
+    let res_unreg = client.try_store_payment_reference(&unregistered, &other_ref, &1000);
+    assert_eq!(
+        res_unreg.unwrap_err().unwrap(),
+        SettlementError::MerchantMissing.into()
+    );
+
+    // 4. Paused contract rejects store_payment_reference with Paused (5)
+    client.pause(&admins, &0);
+    let res_paused = client.try_store_payment_reference(&merchant, &other_ref, &1000);
+    assert_eq!(
+        res_paused.unwrap_err().unwrap(),
+        SettlementError::Paused.into()
+    );
+}
