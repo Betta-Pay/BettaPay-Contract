@@ -92,6 +92,26 @@ read_rust_u32() {
   sed -n "s/^pub const ${name}: u32 = \([0-9_]*\);.*/\1/p" "$file" | tr -d '_'
 }
 
+# Print the value of `pub const NAME: u64 = <a * b * c>;` from a Rust source
+# file. Only plain integer products are evaluated, so nothing from the file is
+# ever executed by the shell.
+read_rust_u64_expr() {
+  local file="$1" name="$2" expr
+  assert_file_exists "$file"
+  expr="$(sed -n "s/^pub const ${name}: u64 = \([0-9_ *]*\);.*/\1/p" "$file" | tr -d '_')"
+  if [[ ! "$expr" =~ ^[0-9]+([[:space:]]*\*[[:space:]]*[0-9]+)*$ ]]; then
+    log_error "Could not read numeric constant '$name' from $file."
+    exit 1
+  fi
+  echo $((expr))
+}
+
+# Format a number of seconds as e.g. "6d 23h 59m 10s".
+format_duration() {
+  local total="$1"
+  printf '%sd %sh %sm %ss' $((total / 86400)) $((total % 86400 / 3600)) $((total % 3600 / 60)) $((total % 60))
+}
+
 assert_reason_code() {
   local reason="$1" max="$2"
   if [[ ! "$reason" =~ ^[0-9]{1,9}$ ]] || ((10#$reason > max)); then

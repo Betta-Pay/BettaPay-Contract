@@ -260,6 +260,10 @@ const READ_INSTANCE_TTL_BUMP: u32 = 100_000;
 /// their exact identifier as an `SCVal::Symbol`. Changing existing variant
 /// names breaks binary compatibility with deployed ledger entries. All
 /// existing variant names MUST remain strictly unchanged.
+/// Storage tier audit (#1280): the keyed variants `SystemParam(Symbol)` and
+/// `Anchor(Address)` are persistent, one entry per key with its own TTL. Instance
+/// storage holds only fixed-size singletons (admin set, deployer, schema version,
+/// fee config), so it does not grow with the number of parameters or anchors.
 #[derive(Clone)]
 #[contracttype]
 enum DataKey {
@@ -295,6 +299,12 @@ const CURRENT_SCHEMA_VERSION: u32 = 1;
 /// Wasm update when a breaking API change requires callers to distinguish
 /// the new contract from this one (issue #48).
 const SUPPORTED_INTERFACE_VERSION: u32 = 1;
+
+// WASM contractmeta (#1281): visible in `stellar contract inspect` and on explorers.
+// The literals must match the constants; the assert fails the build if one is bumped alone.
+soroban_sdk::contractmeta!(key = "interface_version", val = "1");
+soroban_sdk::contractmeta!(key = "schema_version", val = "1");
+const _: () = assert!(SUPPORTED_INTERFACE_VERSION == 1 && CURRENT_SCHEMA_VERSION == 1);
 
 // Discriminants below are pinned to `bettapay_common::error_codes` so that a
 // numeric error code means the same thing in both contracts (issue #517).
