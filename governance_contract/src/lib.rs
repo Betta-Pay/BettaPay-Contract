@@ -737,6 +737,17 @@ impl GovernanceContract {
         let storage_key = DataKey::SystemParam(key.clone());
         let previous_value: Option<i128> = env.storage().persistent().get(&storage_key);
 
+        // Same-value writes still extend TTL but suppress SYS_PARAM_UPDATED_EVENT
+        // so indexers are not flooded with no-op updates.
+        if previous_value == Some(value) {
+            env.storage().persistent().extend_ttl(
+                &storage_key,
+                SYSTEM_PARAM_TTL_THRESHOLD,
+                SYSTEM_PARAM_TTL_BUMP,
+            );
+            return;
+        }
+
         env.storage().persistent().set(&storage_key, &value);
         env.storage().persistent().extend_ttl(
             &storage_key,

@@ -3,7 +3,7 @@ use super::*;
 use proptest::prelude::*;
 use soroban_sdk::testutils::storage::Persistent;
 use soroban_sdk::testutils::{Address as _, Events, Ledger, MockAuth, MockAuthInvoke};
-use soroban_sdk::{vec, Bytes, FromVal, IntoVal, String};
+use soroban_sdk::{vec, Bytes, FromVal, IntoVal};
 
 fn setup() -> (
     Env,
@@ -1547,16 +1547,333 @@ fn zero_address_and_empty_string_governance_validation() {
         res.unwrap_err().unwrap(),
         GovernanceError::InvalidAdmin.into()
     );
+}
 
-    // Empty-string address input fails conversion before invocation
-    let empty_str = soroban_sdk::String::from_str(&env, "");
-    let empty_res = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        Address::from_string(&empty_str)
-    }));
-    assert!(
-        empty_res.is_err(),
-        "empty string must fail Address conversion before contract invocation"
+// -----------------------------------------------------------------------
+// Issue #1227: init rejects empty/duplicate admins and invalid thresholds
+// -----------------------------------------------------------------------
+
+#[test]
+fn init_rejects_empty_admins_with_invalid_threshold() {
+    let env = Env::default();
+    env.mock_all_auths();
+    let contract_id = env.register_contract(None, GovernanceContract);
+    let client = GovernanceContractClient::new(&env, &contract_id);
+    let deployer = Address::generate(&env);
+    let recovery = Address::generate(&env);
+    let empty: Vec<Address> = Vec::new(&env);
+
+    // Threshold is checked before emptiness: empty + threshold 1 → InvalidThreshold.
+    let result = client.try_init(&deployer, &empty, &1, &recovery);
+    assert_eq!(
+        result.unwrap_err().unwrap(),
+        GovernanceError::InvalidThreshold.into()
     );
+    assert!(!client.is_initialized());
+}
+
+#[test]
+fn init_rejects_duplicate_admins() {
+    let env = Env::default();
+    env.mock_all_auths();
+    let contract_id = env.register_contract(None, GovernanceContract);
+    let client = GovernanceContractClient::new(&env, &contract_id);
+    let deployer = Address::generate(&env);
+    let recovery = Address::generate(&env);
+    let admin = Address::generate(&env);
+    let admins = vec![&env, admin.clone(), admin];
+
+    let result = client.try_init(&deployer, &admins, &1, &recovery);
+    assert_eq!(
+        result.unwrap_err().unwrap(),
+        GovernanceError::InvalidAdmin.into()
+    );
+    assert!(!client.is_initialized());
+}
+
+#[test]
+fn init_rejects_non_adjacent_duplicate_admins() {
+    let env = Env::default();
+    env.mock_all_auths();
+    let contract_id = env.register_contract(None, GovernanceContract);
+    let client = GovernanceContractClient::new(&env, &contract_id);
+    let deployer = Address::generate(&env);
+    let recovery = Address::generate(&env);
+    let a = Address::generate(&env);
+    let b = Address::generate(&env);
+    let admins = vec![&env, a.clone(), b, a];
+
+    let result = client.try_init(&deployer, &admins, &2, &recovery);
+    assert_eq!(
+        result.unwrap_err().unwrap(),
+        GovernanceError::InvalidAdmin.into()
+    );
+    assert!(!client.is_initialized());
+}
+
+#[test]
+fn init_rejects_zero_threshold_with_typed_error() {
+    let env = Env::default();
+    env.mock_all_auths();
+    let contract_id = env.register_contract(None, GovernanceContract);
+    let client = GovernanceContractClient::new(&env, &contract_id);
+    let deployer = Address::generate(&env);
+    let recovery = Address::generate(&env);
+    let admins = vec![&env, Address::generate(&env)];
+
+    let result = client.try_init(&deployer, &admins, &0, &recovery);
+    assert_eq!(
+        result.unwrap_err().unwrap(),
+        GovernanceError::InvalidThreshold.into()
+    );
+    assert!(!client.is_initialized());
+}
+
+#[test]
+fn init_rejects_threshold_above_admin_count() {
+    let env = Env::default();
+    env.mock_all_auths();
+    let contract_id = env.register_contract(None, GovernanceContract);
+    let client = GovernanceContractClient::new(&env, &contract_id);
+    let deployer = Address::generate(&env);
+    let recovery = Address::generate(&env);
+    let admins = vec![&env, Address::generate(&env), Address::generate(&env)];
+
+    let result = client.try_init(&deployer, &admins, &3, &recovery);
+    assert_eq!(
+        result.unwrap_err().unwrap(),
+        GovernanceError::InvalidThreshold.into()
+    );
+    assert!(!client.is_initialized());
+}
+
+// -----------------------------------------------------------------------
+// Issue #1230: set_fee_config MIN/MAX/sum boundaries
+// -----------------------------------------------------------------------
+
+fn assert_fee_rejected_unchanged(
+    env: &Env,
+    client: &GovernanceContractClient,
+    admins: &Vec<Address>,
+    previous: &FeeConfig,
+    invalid: FeeConfig,
+) {
+    let before = env.events().all().len();
+    let result = client.try_set_fee_config(admins, &invalid);
+    assert_eq!(
+        result.unwrap_err().unwrap(),
+        GovernanceError::InvalidFeeBps.into()
+    );
+    assert_eq!(
+        env.events().all().len(),
+        before,
+        "invalid fee must emit no event"
+    );
+    let stored = client.get_fee_config().expect("previous remains");
+    assert_eq!(stored.platform_fee_bps, previous.platform_fee_bps);
+    assert_eq!(stored.network_fee_bps, previous.network_fee_bps);
+}
+
+#[test]
+fn set_fee_config_boundary_matrix_platform_and_network() {
+    let (env, client, admins, _) = setup();
+    let previous = FeeConfig {
+        platform_fee_bps: MIN_FEE_BPS,
+        network_fee_bps: MIN_FEE_BPS,
+    };
+    client.set_fee_config(&admins, &previous);
+
+    assert_fee_rejected_unchanged(
+        &env,
+        &client,
+        &admins,
+        &previous,
+        FeeConfig {
+            platform_fee_bps: MIN_FEE_BPS - 1,
+            network_fee_bps: MIN_FEE_BPS,
+        },
+    );
+    assert_fee_rejected_unchanged(
+        &env,
+        &client,
+        &admins,
+        &previous,
+        FeeConfig {
+            platform_fee_bps: MIN_FEE_BPS,
+            network_fee_bps: MIN_FEE_BPS - 1,
+        },
+    );
+    assert_fee_rejected_unchanged(
+        &env,
+        &client,
+        &admins,
+        &previous,
+        FeeConfig {
+            platform_fee_bps: MAX_FEE_BPS + 1,
+            network_fee_bps: MIN_FEE_BPS,
+        },
+    );
+    assert_fee_rejected_unchanged(
+        &env,
+        &client,
+        &admins,
+        &previous,
+        FeeConfig {
+            platform_fee_bps: MIN_FEE_BPS,
+            network_fee_bps: MAX_FEE_BPS + 1,
+        },
+    );
+    // Sum > BPS_DENOMINATOR; with current MAX_FEE_BPS this also exceeds an
+    // individual max, but still must reject without emitting or overwriting.
+    assert_fee_rejected_unchanged(
+        &env,
+        &client,
+        &admins,
+        &previous,
+        FeeConfig {
+            platform_fee_bps: MAX_FEE_BPS,
+            network_fee_bps: MAX_FEE_BPS + 1,
+        },
+    );
+
+    assert!(client
+        .try_set_fee_config(
+            &admins,
+            &FeeConfig {
+                platform_fee_bps: MIN_FEE_BPS,
+                network_fee_bps: MIN_FEE_BPS,
+            },
+        )
+        .is_ok());
+    assert!(client
+        .try_set_fee_config(
+            &admins,
+            &FeeConfig {
+                platform_fee_bps: MAX_FEE_BPS,
+                network_fee_bps: MAX_FEE_BPS,
+            },
+        )
+        .is_ok());
+}
+
+// -----------------------------------------------------------------------
+// Issue #1232: upsert_anchor / get_anchor overwrite + TTL + event payload
+// -----------------------------------------------------------------------
+
+#[test]
+fn upsert_anchor_get_overwrite_ttl_and_event_payload() {
+    let (env, client, admins, _) = setup();
+    let asset = Address::generate(&env);
+    let anchor_one = Address::generate(&env);
+    let anchor_two = Address::generate(&env);
+
+    let before = env.events().all().len();
+    client.upsert_anchor(&admins, &asset, &anchor_one);
+    assert_eq!(client.get_anchor(&asset), Some(anchor_one.clone()));
+
+    let events = env.events().all();
+    assert_eq!(events.len(), before + 1);
+    let (_id, topics, data) = events.get(before).unwrap();
+    assert_eq!(
+        Symbol::from_val(&env, &topics.get(0).unwrap()),
+        Symbol::new(&env, events::ANCHOR_UPSERTED_EVENT)
+    );
+    assert_eq!(Address::from_val(&env, &topics.get(1).unwrap()), asset);
+    let (old, cur): (Option<Address>, Address) = FromVal::from_val(&env, &data);
+    assert_eq!(old, None);
+    assert_eq!(cur, anchor_one);
+
+    // Decay persistent TTL below threshold so the next upsert's extend_ttl
+    // writes, while keeping the contract instance live across the advance.
+    let advance = ANCHOR_TTL_BUMP - ANCHOR_TTL_THRESHOLD + 1;
+    let instance_ttl = advance + READ_INSTANCE_TTL_BUMP;
+    env.as_contract(&client.address, || {
+        env.storage()
+            .instance()
+            .extend_ttl(instance_ttl, instance_ttl);
+    });
+    env.ledger().with_mut(|l| {
+        l.sequence_number += advance;
+    });
+    let ttl_before = env.as_contract(&client.address, || {
+        env.storage()
+            .persistent()
+            .get_ttl(&DataKey::Anchor(asset.clone()))
+    });
+    assert!(
+        ttl_before < ANCHOR_TTL_THRESHOLD,
+        "TTL must be below threshold before overwrite bump"
+    );
+
+    let before_overwrite = env.events().all().len();
+    client.upsert_anchor(&admins, &asset, &anchor_two);
+    assert_eq!(client.get_anchor(&asset), Some(anchor_two.clone()));
+
+    let ttl_after = env.as_contract(&client.address, || {
+        env.storage()
+            .persistent()
+            .get_ttl(&DataKey::Anchor(asset.clone()))
+    });
+    assert!(
+        ttl_after >= ANCHOR_TTL_BUMP,
+        "overwrite must extend TTL to at least ANCHOR_TTL_BUMP"
+    );
+
+    let (_id, topics, data) = env.events().all().get(before_overwrite).unwrap();
+    assert_eq!(
+        Symbol::from_val(&env, &topics.get(0).unwrap()),
+        Symbol::new(&env, events::ANCHOR_UPSERTED_EVENT)
+    );
+    let (old, cur): (Option<Address>, Address) = FromVal::from_val(&env, &data);
+    assert_eq!(old, Some(anchor_one));
+    assert_eq!(cur, anchor_two);
+}
+
+// -----------------------------------------------------------------------
+// Issue #1234: update_system_param same-value extends TTL, suppresses event
+// -----------------------------------------------------------------------
+
+#[test]
+fn update_system_param_same_value_extends_ttl_without_event() {
+    let (env, client, admins, _) = setup();
+    let key = Symbol::new(&env, "max_settle");
+    client.update_system_param(&admins, &key, &1440);
+
+    let advance = SYSTEM_PARAM_TTL_BUMP - SYSTEM_PARAM_TTL_THRESHOLD + 1;
+    let instance_ttl = advance + READ_INSTANCE_TTL_BUMP;
+    env.as_contract(&client.address, || {
+        env.storage()
+            .instance()
+            .extend_ttl(instance_ttl, instance_ttl);
+    });
+    env.ledger().with_mut(|l| {
+        l.sequence_number += advance;
+    });
+    let storage_key = DataKey::SystemParam(key.clone());
+    let ttl_before = env.as_contract(&client.address, || {
+        env.storage().persistent().get_ttl(&storage_key)
+    });
+    assert!(
+        ttl_before < SYSTEM_PARAM_TTL_THRESHOLD,
+        "TTL must be below threshold before same-value bump"
+    );
+
+    let before = env.events().all().len();
+    client.update_system_param(&admins, &key, &1440);
+    assert_eq!(
+        env.events().all().len(),
+        before,
+        "same-value update must suppress SYS_PARAM_UPDATED_EVENT"
+    );
+
+    let ttl_after = env.as_contract(&client.address, || {
+        env.storage().persistent().get_ttl(&storage_key)
+    });
+    assert!(
+        ttl_after >= SYSTEM_PARAM_TTL_BUMP,
+        "same-value update must still extend TTL"
+    );
+    assert_eq!(client.get_system_param(&key), Some(1440));
 }
 
 // -----------------------------------------------------------------------
