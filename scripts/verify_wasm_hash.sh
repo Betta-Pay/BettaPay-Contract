@@ -9,9 +9,17 @@
 #
 # Usage:
 #   bash scripts/verify_wasm_hash.sh --contract-id C... [--wasm FILE]
+#   bash scripts/verify_wasm_hash.sh [--governance-id C...] [--settlement-id C...]
 #
 # Options:
-#   -c, --contract-id C...       On-chain contract ID to verify (required).
+#   -c, --contract-id C...       On-chain contract ID to verify. Required unless
+#                                --governance-id / --settlement-id is used.
+#   -g, --governance-id C...     Verify the Governance contract against
+#                                target/optimized/governance_contract_opt.wasm
+#                                (default: $GOVERNANCE_CONTRACT_ID).
+#   -s, --settlement-id C...     Verify the Settlement contract against
+#                                target/optimized/settlement_contract_opt.wasm
+#                                (default: $SETTLEMENT_CONTRACT_ID).
 #   -w, --wasm FILE              Local optimized Wasm file
 #                                (optional; resolved from .soroban/ IDs when
 #                                omitted — defaults to
@@ -25,7 +33,8 @@
 # Environment variables: SOROBAN_RPC_URL, SOROBAN_NETWORK_PASSPHRASE may be
 # used to override the RPC defaults.
 #
-# Exit codes: 0 = hashes match, 1 = hashes differ, 2 = usage/lookup error.
+# Exit codes: 0 = all hashes match, 1 = a hash differs from the local release
+# Wasm, 2 = usage/lookup error.
 
 set -euo pipefail
 
@@ -36,6 +45,8 @@ ROOT_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 cd "$ROOT_DIR"
 
 CONTRACT_ID=""
+GOVERNANCE_ID="${GOVERNANCE_CONTRACT_ID:-}"
+SETTLEMENT_ID="${SETTLEMENT_CONTRACT_ID:-}"
 WASM_PATH=""
 OPTIMIZE_WASM=0
 SOROBAN_RPC_URL="${SOROBAN_RPC_URL:-https://soroban-testnet.stellar.org}"
@@ -46,9 +57,9 @@ SOROBAN_NETWORK_PASSPHRASE="${SOROBAN_NETWORK_PASSPHRASE:-Test SDF Network ; Sep
 usage() {
   local code="${1:-0}"
   if [ "$code" -eq 0 ]; then
-    sed -n '3,27p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+    sed -n '3,/^$/p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
   else
-    sed -n '3,27p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' >&2
+    sed -n '3,/^$/p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' >&2
   fi
   exit "$code"
 }
@@ -57,6 +68,10 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     -c|--contract-id)
       require_arg "$1" "$#" 2; CONTRACT_ID="$2"; shift 2 ;;
+    -g|--governance-id)
+      require_arg "$1" "$#" 2; GOVERNANCE_ID="$2"; shift 2 ;;
+    -s|--settlement-id)
+      require_arg "$1" "$#" 2; SETTLEMENT_ID="$2"; shift 2 ;;
     -w|--wasm)
       require_arg "$1" "$#" 2; WASM_PATH="$2"; shift 2 ;;
     --optimize)
@@ -73,7 +88,26 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
-[ -n "$CONTRACT_ID" ] || { log_error "--contract-id is required."; usage 2; }
+# Verify both contracts in one run: re-invoke this script once per contract so
+# each check keeps its own exit status, and fail if any of them fails.
+if [ -z "$CONTRACT_ID" ] && { [ -n "$GOVERNANCE_ID" ] || [ -n "$SETTLEMENT_ID" ]; }; then
+  [ -z "$WASM_PATH" ] || { log_error "--wasm cannot be combined with --governance-id/--settlement-id."; exit 2; }
+  overall=0
+  for pair in "governance:${GOVERNANCE_ID}" "settlement:${SETTLEMENT_ID}"; do
+    name="${pair%%:*}"
+    id="${pair#*:}"
+    [ -n "$id" ] || continue
+    log_info "Verifying ${name} contract ${id}..."
+    args=(--contract-id "$id" --wasm "$ROOT_DIR/target/optimized/${name}_contract_opt.wasm"           --rpc-url "$SOROBAN_RPC_URL" --network-passphrase "$SOROBAN_NETWORK_PASSPHRASE")
+    [ "$OPTIMIZE_WASM" -eq 0 ] || args+=(--optimize)
+    rc=0
+    bash "${BASH_SOURCE[0]}" "${args[@]}" || rc=$?
+    if [ "$rc" -gt "$overall" ]; then overall="$rc"; fi
+  done
+  exit "$overall"
+fi
+
+[ -n "$CONTRACT_ID" ] || { log_error "--contract-id (or --governance-id/--settlement-id) is required."; usage 2; }
 assert_contract_id "$CONTRACT_ID" "contract ID"
 
 # ---- Resolve the local optimized Wasm ---------------------------------------
