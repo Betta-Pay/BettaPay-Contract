@@ -45,4 +45,7 @@ pub mod storage;
 pub mod types;
 pub mod upgrade;
 
-pub use storage::{is_zero_address, zero_address, ZERO_ADDRESS_STRKEY};
+pub use storage::{
+    is_zero_address, validate_admins_and_threshold, verify_admin_multisig_auth, zero_address,
+    ValidationError, ZERO_ADDRESS_STRKEY,
+};
