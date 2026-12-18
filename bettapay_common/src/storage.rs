@@ -444,7 +444,12 @@ mod tests {
 #[cfg(test)]
 mod compatibility_tests {
     use super::*;
-    use soroban_sdk::{contracttype, Env, IntoVal, Val};
+    use soroban_sdk::xdr::ToXdr;
+    use soroban_sdk::{
+        contract, contracttype,
+        testutils::Address as _,
+        Env, IntoVal, Val,
+    };
 
     // The legacy shape of DataKey in settlement/governance contracts had
     // data variants, so Soroban encoded unit variants as Symbols, not u32s.
@@ -455,65 +460,85 @@ mod compatibility_tests {
         Threshold,
         RecoveryAddress,
         PendingRecovery,
+        Paused,
+        SchemaVersion,
+        Deployer,
         Governance,
         Merchant(soroban_sdk::Address),
     }
 
+    #[contract]
+    struct AddressTestContract;
+
     #[test]
     fn common_data_key_encoding_matches_legacy() {
         let env = Env::default();
-        let mut map: soroban_sdk::Map<Val, u32> = soroban_sdk::Map::new(&env);
+        let shared_keys = [
+            (CommonDataKey::Threshold, LegacyDataKey::Threshold, "Threshold"),
+            (
+                CommonDataKey::RecoveryAddress,
+                LegacyDataKey::RecoveryAddress,
+                "RecoveryAddress",
+            ),
+            (
+                CommonDataKey::PendingRecovery,
+                LegacyDataKey::PendingRecovery,
+                "PendingRecovery",
+            ),
+            (CommonDataKey::Paused, LegacyDataKey::Paused, "Paused"),
+        ];
 
-        map.set(LegacyDataKey::RecoveryAddress.into_val(&env), 1u32);
-        assert_eq!(
-            map.get(CommonDataKey::RecoveryAddress.into_val(&env)),
-            Some(1u32),
-            "RecoveryAddress encoding mismatch"
-        );
-
-        map.set(LegacyDataKey::PendingRecovery.into_val(&env), 2u32);
-        assert_eq!(
-            map.get(CommonDataKey::PendingRecovery.into_val(&env)),
-            Some(2u32),
-            "PendingRecovery encoding mismatch"
-        );
-
-        // Note: Paused was also a unit variant in the legacy DataKey.
-        // We'll just define another legacy enum for it or reuse the same.
-        #[derive(Clone)]
-        #[contracttype]
-        enum LegacyDataKey2 {
-            Paused,
-            SystemParam(soroban_sdk::Symbol),
+        for (current, legacy, symbol) in shared_keys {
+            let current_val: Val = current.clone().into_val(&env);
+            let legacy_val: Val = legacy.clone().into_val(&env);
+            assert_eq!(current_val, legacy_val, "{symbol} Val encoding mismatch");
+            assert_eq!(
+                current.to_xdr(&env),
+                legacy.to_xdr(&env),
+                "{symbol} XDR encoding mismatch"
+            );
+            assert_eq!(
+                current.to_xdr(&env),
+                soroban_sdk::Symbol::new(&env, symbol).to_xdr(&env),
+                "{symbol} legacy Symbol encoding mismatch"
+            );
         }
-
-        map.set(LegacyDataKey2::Paused.into_val(&env), 3u32);
-        assert_eq!(
-            map.get(CommonDataKey::Paused.into_val(&env)),
-            Some(3u32),
-            "Paused encoding mismatch"
-        );
-
-        map.set(LegacyDataKey::Threshold.into_val(&env), 4u32);
-        assert_eq!(
-            map.get(CommonDataKey::Threshold.into_val(&env)),
-            Some(4u32),
-            "Threshold encoding mismatch"
-        );
     }
 
     #[test]
     fn zero_address_sentinel_and_detection() {
+        let first_env = Env::default();
+        let second_env = Env::default();
+
+        for env in [&first_env, &second_env] {
+            let zero = zero_address(env);
+            let expected = Address::from_string(&String::from_str(env, ZERO_ADDRESS_STRKEY));
+            assert_eq!(zero, expected);
+            assert!(is_zero_address(env, &zero));
+        }
+
+        let generated_address = Address::generate(&first_env);
+        let contract_address = first_env.register_contract(None, AddressTestContract);
+        assert!(!is_zero_address(&first_env, &generated_address));
+        assert!(!is_zero_address(&first_env, &contract_address));
+    }
+
+    #[test]
+    fn contract_local_legacy_key_names_remain_symbols() {
         let env = Env::default();
-        let zero = zero_address(&env);
-        assert!(is_zero_address(&env, &zero));
-
-        let non_zero = <Address as soroban_sdk::testutils::Address>::generate(&env);
-        assert!(!is_zero_address(&env, &non_zero));
-
-        assert_eq!(
-            ZERO_ADDRESS_STRKEY,
-            "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF"
-        );
+        for (legacy, symbol) in [
+            (LegacyDataKey::Admin, "Admin"),
+            (LegacyDataKey::SchemaVersion, "SchemaVersion"),
+            (LegacyDataKey::Deployer, "Deployer"),
+        ] {
+            let legacy_val: Val = legacy.clone().into_val(&env);
+            let symbol_val: Val = soroban_sdk::Symbol::new(&env, symbol).into_val(&env);
+            assert_eq!(legacy_val, symbol_val, "{symbol} Val encoding mismatch");
+            assert_eq!(
+                legacy.to_xdr(&env),
+                soroban_sdk::Symbol::new(&env, symbol).to_xdr(&env),
+                "{symbol} XDR encoding mismatch"
+            );
+        }
     }
 }

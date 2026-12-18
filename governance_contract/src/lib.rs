@@ -204,17 +204,11 @@ use bettapay_common::{
     storage::{self, CommonDataKey},
     upgrade::probe_supports_interface,
 };
+pub use bettapay_common::types::FeeConfig;
 use soroban_sdk::{
     contract, contracterror, contractimpl, contracttype, panic_with_error, Address, BytesN, Env,
     Symbol, TryFromVal, Val, Vec,
 };
-
-#[derive(Clone)]
-#[contracttype]
-pub struct FeeConfig {
-    pub platform_fee_bps: u32,
-    pub network_fee_bps: u32,
-}
 
 // TTL constants are kept locally aliased to `TTL_THRESHOLD_LEDGERS` /
 // `TTL_BUMP_LEDGERS` so existing call sites and tests can keep referring to

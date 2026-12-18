@@ -6,6 +6,8 @@
 //! [`crate::events`] can take a typed `SettlementRule` payload instead of a
 //! hand-rolled tuple. `settlement_contract` re-exports them from its own
 //! `types` module, so nothing downstream needs to change its import paths.
+//! Governance's `FeeConfig` is also defined here and re-exported by
+//! `governance_contract` to keep its cross-contract encoding stable.
 
 use soroban_sdk::contracttype;
 
@@ -73,6 +75,14 @@ impl From<Bps> for u32 {
     }
 }
 
+/// Governance fee limits encoded for the cross-contract interface.
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[contracttype]
+pub struct FeeConfig {
+    pub platform_fee_bps: u32,
+    pub network_fee_bps: u32,
+}
+
 /// Configuration governing how merchant payments are settled.
 ///
 /// This struct defines the fee allocation and settlement timing for a merchant,
@@ -119,6 +129,125 @@ impl SettlementRule {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use soroban_sdk::xdr::{FromXdr, ToXdr};
+    use soroban_sdk::{contracttype, Env, IntoVal, Map, Symbol, TryFromVal, TryIntoVal, Val};
+
+    #[derive(Clone)]
+    #[contracttype]
+    struct LegacySettlementRule {
+        pub platform_fee_bps: u32,
+        pub network_fee_bps: u32,
+        pub settlement_delay_ledger: u32,
+        pub auto_settle: bool,
+    }
+
+    #[derive(Clone)]
+    #[contracttype]
+    struct LegacyFeeConfig {
+        pub platform_fee_bps: u32,
+        pub network_fee_bps: u32,
+    }
+
+    #[test]
+    fn settlement_rule_xdr_and_val_layout_match_legacy_fields() {
+        let env = Env::default();
+        let rule = SettlementRule {
+            platform_fee_bps: 100,
+            network_fee_bps: 50,
+            settlement_delay_ledger: 10,
+            auto_settle: true,
+        };
+        let legacy = LegacySettlementRule {
+            platform_fee_bps: 100,
+            network_fee_bps: 50,
+            settlement_delay_ledger: 10,
+            auto_settle: true,
+        };
+
+        let xdr = rule.to_xdr(&env);
+        assert_eq!(xdr, legacy.to_xdr(&env));
+        let decoded = SettlementRule::from_xdr(&env, &xdr)
+            .expect("SettlementRule XDR must round-trip");
+        assert_eq!(decoded.to_xdr(&env), xdr);
+
+        let val: Val = rule.clone().try_into_val(&env).unwrap();
+        let decoded = SettlementRule::try_from_val(&env, &val)
+            .expect("SettlementRule Val must round-trip");
+        assert_eq!(decoded.to_xdr(&env), xdr);
+
+        let fields: Map<Symbol, Val> = Map::try_from_val(&env, &val).unwrap();
+        assert_eq!(fields.len(), 4);
+        for field in [
+            "platform_fee_bps",
+            "network_fee_bps",
+            "settlement_delay_ledger",
+            "auto_settle",
+        ] {
+            assert!(fields.contains_key(Symbol::new(&env, field)));
+        }
+        assert_eq!(
+            fields.get(Symbol::new(&env, "platform_fee_bps")),
+            Some(rule.platform_fee_bps.into_val(&env))
+        );
+        assert_eq!(
+            fields.get(Symbol::new(&env, "network_fee_bps")),
+            Some(rule.network_fee_bps.into_val(&env))
+        );
+        assert_eq!(
+            fields.get(Symbol::new(&env, "settlement_delay_ledger")),
+            Some(rule.settlement_delay_ledger.into_val(&env))
+        );
+        assert_eq!(
+            fields.get(Symbol::new(&env, "auto_settle")),
+            Some(rule.auto_settle.into_val(&env))
+        );
+
+        let zero_rule = SettlementRule {
+            platform_fee_bps: 0,
+            network_fee_bps: 0,
+            settlement_delay_ledger: 0,
+            auto_settle: false,
+        };
+        let zero_xdr = zero_rule.to_xdr(&env);
+        let zero_decoded = SettlementRule::from_xdr(&env, &zero_xdr)
+            .expect("zero-valued SettlementRule XDR must round-trip");
+        assert_eq!(zero_decoded.to_xdr(&env), zero_xdr);
+    }
+
+    #[test]
+    fn fee_config_xdr_and_val_layout_match_legacy_fields() {
+        let env = Env::default();
+        let config = FeeConfig {
+            platform_fee_bps: 0,
+            network_fee_bps: 0,
+        };
+        let legacy = LegacyFeeConfig {
+            platform_fee_bps: 0,
+            network_fee_bps: 0,
+        };
+
+        let xdr = config.to_xdr(&env);
+        assert_eq!(xdr, legacy.to_xdr(&env));
+        let decoded =
+            FeeConfig::from_xdr(&env, &xdr).expect("FeeConfig XDR must round-trip");
+        assert_eq!(decoded.to_xdr(&env), xdr);
+
+        let val: Val = config.clone().try_into_val(&env).unwrap();
+        let decoded =
+            FeeConfig::try_from_val(&env, &val).expect("FeeConfig Val must round-trip");
+        assert_eq!(decoded.to_xdr(&env), xdr);
+
+        let fields: Map<Symbol, Val> = Map::try_from_val(&env, &val).unwrap();
+        assert_eq!(fields.len(), 2);
+        assert_eq!(
+            fields.get(Symbol::new(&env, "platform_fee_bps")),
+            Some(config.platform_fee_bps.into_val(&env))
+        );
+        assert_eq!(
+            fields.get(Symbol::new(&env, "network_fee_bps")),
+            Some(config.network_fee_bps.into_val(&env))
+        );
+    }
 
     #[test]
     fn bps_new_value_and_conversions_cover_zero_and_u32_max() {
