@@ -1030,47 +1030,25 @@ fn read_threshold(env: &Env) -> u32 {
 }
 
 fn validate_admins_and_threshold(env: &Env, admins: &Vec<Address>, threshold: u32) {
-    if threshold == 0 || threshold > admins.len() {
-        panic_with_error!(env, GovernanceError::InvalidThreshold);
-    }
-    if admins.is_empty() {
-        panic_with_error!(env, GovernanceError::InvalidAdmin);
-    }
-    for i in 0..admins.len() {
-        let admin = admins.get(i).unwrap();
-        assert_not_zero(env, &admin, GovernanceError::InvalidAdmin);
-        for j in (i + 1)..admins.len() {
-            if admin == admins.get(j).unwrap() {
-                panic_with_error!(env, GovernanceError::InvalidAdmin);
+    bettapay_common::validate_admins_and_threshold(env, admins, threshold).unwrap_or_else(|e| {
+        use bettapay_common::ValidationError;
+        match e {
+            ValidationError::InvalidThreshold => {
+                panic_with_error!(env, GovernanceError::InvalidThreshold)
             }
+            ValidationError::InvalidAdmin | ValidationError::DuplicateAdmin => {
+                panic_with_error!(env, GovernanceError::InvalidAdmin)
+            }
+            ValidationError::ZeroAddress => panic_with_error!(env, GovernanceError::InvalidAdmin),
+            ValidationError::Unauthorized => panic_with_error!(env, GovernanceError::Unauthorized),
         }
-    }
+    });
 }
 
 fn verify_admin_auth(env: &Env, signers: &Vec<Address>, required_count: u32) {
     let admins = read_admins(env);
-    if signers.len() < required_count {
-        panic_with_error!(env, GovernanceError::Unauthorized);
-    }
-    for i in 0..signers.len() {
-        let signer = signers.get(i).unwrap();
-        let mut is_admin = false;
-        for j in 0..admins.len() {
-            if signer == admins.get(j).unwrap() {
-                is_admin = true;
-                break;
-            }
-        }
-        if !is_admin {
-            panic_with_error!(env, GovernanceError::Unauthorized);
-        }
-        for j in (i + 1)..signers.len() {
-            if signer == signers.get(j).unwrap() {
-                panic_with_error!(env, GovernanceError::Unauthorized);
-            }
-        }
-        signer.require_auth();
-    }
+    bettapay_common::verify_admin_multisig_auth(env, &admins, signers, required_count)
+        .unwrap_or_else(|_| panic_with_error!(env, GovernanceError::Unauthorized));
 }
 
 fn read_recovery_address(env: &Env) -> Address {

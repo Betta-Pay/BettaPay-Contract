@@ -131,6 +131,113 @@ pub fn primary_admin(admins: &Vec<Address>) -> Option<Address> {
     admins.get(0)
 }
 
+/// Generic admin validation and threshold verification logic (issue #1245).
+///
+/// Both `governance_contract` and `settlement_contract` need to validate
+/// admin sets and thresholds during `init`, `transfer_admin`, and
+/// `change_threshold`. This shared helper consolidates the common validation
+/// rules so both contracts enforce the same invariants:
+///
+/// 1. `threshold` must be non-zero and not exceed `admins.len()`
+/// 2. `admins` must be non-empty
+/// 3. No admin may be the zero address
+/// 4. No duplicate addresses in `admins`
+///
+/// Returns `Ok(())` when all checks pass. Returns `Err(ValidationError)`
+/// describing which constraint failed so callers can map it to their own
+/// contract-specific error codes (`GovernanceError::InvalidThreshold`,
+/// `SettlementError::InvalidAdmin`, etc.).
+pub fn validate_admins_and_threshold(
+    env: &Env,
+    admins: &Vec<Address>,
+    threshold: u32,
+) -> Result<(), ValidationError> {
+    if threshold == 0 || threshold > admins.len() {
+        return Err(ValidationError::InvalidThreshold);
+    }
+    if admins.is_empty() {
+        return Err(ValidationError::InvalidAdmin);
+    }
+    for i in 0..admins.len() {
+        let admin = admins.get(i).unwrap();
+        if is_zero_address(env, &admin) {
+            return Err(ValidationError::ZeroAddress);
+        }
+        for j in (i + 1)..admins.len() {
+            if admin == admins.get(j).unwrap() {
+                return Err(ValidationError::DuplicateAdmin);
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Generic multisig authorization verification logic (issue #1245).
+///
+/// Both contracts need to verify that a sufficient number of valid, distinct
+/// admin signers have authorized an operation. This helper consolidates the
+/// common verification rules:
+///
+/// 1. The number of signers must be at least `required_count`
+/// 2. Every signer must be in the `admins` set
+/// 3. No duplicate signers (same address cannot count twice)
+/// 4. Each signer must call `require_auth()`
+///
+/// Returns `Ok(())` when authorization succeeds. Returns
+/// `Err(ValidationError::Unauthorized)` when any check fails. Callers map
+/// the error to their own contract-specific `Unauthorized` variant.
+pub fn verify_admin_multisig_auth(
+    env: &Env,
+    admins: &Vec<Address>,
+    signers: &Vec<Address>,
+    required_count: u32,
+) -> Result<(), ValidationError> {
+    if signers.len() < required_count {
+        return Err(ValidationError::Unauthorized);
+    }
+    for i in 0..signers.len() {
+        let signer = signers.get(i).unwrap();
+        let mut is_admin = false;
+        for j in 0..admins.len() {
+            if signer == admins.get(j).unwrap() {
+                is_admin = true;
+                break;
+            }
+        }
+        if !is_admin {
+            return Err(ValidationError::Unauthorized);
+        }
+        // Check for duplicate signers (issue #1246)
+        for j in (i + 1)..signers.len() {
+            if signer == signers.get(j).unwrap() {
+                return Err(ValidationError::Unauthorized);
+            }
+        }
+        signer.require_auth();
+    }
+    Ok(())
+}
+
+/// Validation errors returned by shared admin helpers (issue #1245).
+///
+/// These are intentionally contract-agnostic so they can be mapped to
+/// contract-specific error codes (`GovernanceError`, `SettlementError`) by
+/// the caller. Each variant describes the validation failure without
+/// embedding a numeric error code.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ValidationError {
+    /// Admin threshold is zero or exceeds the number of admins.
+    InvalidThreshold,
+    /// Admin list is empty or contains an invalid entry.
+    InvalidAdmin,
+    /// An admin address is the zero address.
+    ZeroAddress,
+    /// Admin list contains duplicate addresses.
+    DuplicateAdmin,
+    /// Authorization failed: insufficient signers, non-admin signer, or duplicate signer.
+    Unauthorized,
+}
+
 /// The canonical zero-address Stellar strkey sentinel.
 pub const ZERO_ADDRESS_STRKEY: &str = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF";
 
