@@ -3,7 +3,7 @@
 use soroban_sdk::testutils::Address as _;
 use soroban_sdk::{Address, Error};
 
-use super::setup;
+use super::{setup, GovernanceError};
 
 #[test]
 fn anchor_removal_clears_entry() {

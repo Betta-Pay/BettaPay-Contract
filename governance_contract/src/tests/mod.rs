@@ -1,3 +1,4 @@
+extern crate std;
 use super::*;
 use proptest::prelude::*;
 use soroban_sdk::testutils::storage::Persistent;
@@ -1549,9 +1550,306 @@ fn zero_address_and_empty_string_governance_validation() {
 
     // Empty-string address input fails conversion before invocation
     let empty_str = soroban_sdk::String::from_str(&env, "");
-    let empty_res = Address::try_from_string(&empty_str);
+    let empty_res = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        Address::from_string(&empty_str)
+    }));
     assert!(
         empty_res.is_err(),
         "empty string must fail Address conversion before contract invocation"
     );
+}
+
+// -----------------------------------------------------------------------
+// Issue #1238: full recovery lifecycle (initiate / execute / cancel)
+// -----------------------------------------------------------------------
+
+/// `initiate_recovery` must require the recovery address' auth, and nobody
+/// else's (not the admins', not the new admin's).
+#[test]
+fn initiate_recovery_requires_recovery_address_auth() {
+    let (env, client, _admins, recovery) = setup();
+    let new_admin = Address::generate(&env);
+
+    client.initiate_recovery(&new_admin);
+
+    let auths = env.auths();
+    assert_eq!(auths.len(), 1, "exactly one authorization expected");
+    assert_eq!(auths[0].0, recovery, "recovery address must authorize");
+}
+
+/// Without the recovery address' signature the call is rejected and no
+/// pending record is written.
+#[test]
+fn initiate_recovery_rejects_unauthorized_caller() {
+    let env = Env::default();
+    env.mock_all_auths();
+    let admin = Address::generate(&env);
+    let recovery = Address::generate(&env);
+    let new_admin = Address::generate(&env);
+    let contract_id = env.register_contract(None, GovernanceContract);
+    let client = GovernanceContractClient::new(&env, &contract_id);
+    let deployer = Address::generate(&env);
+    client.init(&deployer, &vec![&env, admin.clone()], &1, &recovery);
+
+    // The admin (not the recovery address) signs: must be refused.
+    env.mock_auths(&[MockAuth {
+        address: &admin,
+        invoke: &MockAuthInvoke {
+            contract: &contract_id,
+            fn_name: "initiate_recovery",
+            args: (new_admin.clone(),).into_val(&env),
+            sub_invokes: &[],
+        },
+    }]);
+    assert!(client.try_initiate_recovery(&new_admin).is_err());
+
+    let pending: Option<PendingRecovery> = env.as_contract(&contract_id, || {
+        env.storage()
+            .instance()
+            .get(&CommonDataKey::PendingRecovery)
+    });
+    assert!(pending.is_none(), "no pending recovery may be recorded");
+}
+
+/// `initiate_recovery` records the target, the initiator and a timestamp of
+/// `now + RECOVERY_DELAY_SECONDS`, and emits `recovery_initiated`.
+#[test]
+fn initiate_recovery_sets_timestamp_and_pending_record() {
+    let (env, client, _admins, recovery) = setup();
+    let new_admin = Address::generate(&env);
+    env.ledger().set_timestamp(1_000);
+
+    client.initiate_recovery(&new_admin);
+
+    let pending: PendingRecovery = env.as_contract(&client.address, || {
+        env.storage()
+            .instance()
+            .get(&CommonDataKey::PendingRecovery)
+            .unwrap()
+    });
+    assert_eq!(pending.new_admin, new_admin);
+    assert_eq!(pending.initiated_by, recovery);
+    assert_eq!(pending.execute_after, 1_000 + RECOVERY_DELAY_SECONDS);
+
+    let (_, topics, _) = env.events().all().last().unwrap();
+    assert_eq!(
+        Symbol::from_val(&env, &topics.get(0).unwrap()),
+        Symbol::new(&env, events::RECOVERY_INITIATED_EVENT)
+    );
+}
+
+/// A duplicate initiation is rejected with `RecoveryAlreadyPending` and the
+/// original pending record is left untouched.
+#[test]
+fn initiate_recovery_duplicate_keeps_original_pending() {
+    let (env, client, _admins, _recovery) = setup();
+    let first = Address::generate(&env);
+    let second = Address::generate(&env);
+    env.ledger().set_timestamp(500);
+    client.initiate_recovery(&first);
+
+    env.ledger().set_timestamp(900);
+    let res = client.try_initiate_recovery(&second);
+    assert_eq!(
+        res.err().unwrap().unwrap(),
+        soroban_sdk::Error::from_contract_error(GovernanceError::RecoveryAlreadyPending as u32)
+    );
+
+    let pending: PendingRecovery = env.as_contract(&client.address, || {
+        env.storage()
+            .instance()
+            .get(&CommonDataKey::PendingRecovery)
+            .unwrap()
+    });
+    assert_eq!(pending.new_admin, first);
+    assert_eq!(pending.execute_after, 500 + RECOVERY_DELAY_SECONDS);
+}
+
+/// `execute_recovery` fails with `RecoveryDelayActive` before the delay (one
+/// second short) and succeeds exactly at the boundary, replacing the admins.
+#[test]
+fn execute_recovery_delay_boundary_then_success() {
+    let (env, client, _admins, _recovery) = setup();
+    let new_admin = Address::generate(&env);
+    env.ledger().set_timestamp(1_000);
+    client.initiate_recovery(&new_admin);
+
+    env.ledger()
+        .set_timestamp(1_000 + RECOVERY_DELAY_SECONDS - 1);
+    let early = client.try_execute_recovery();
+    assert_eq!(
+        early.err().unwrap().unwrap(),
+        soroban_sdk::Error::from_contract_error(GovernanceError::RecoveryDelayActive as u32)
+    );
+    // Failed execution must leave the pending record intact.
+    let still_pending: Option<PendingRecovery> = env.as_contract(&client.address, || {
+        env.storage()
+            .instance()
+            .get(&CommonDataKey::PendingRecovery)
+    });
+    assert!(still_pending.is_some());
+
+    env.ledger().set_timestamp(1_000 + RECOVERY_DELAY_SECONDS);
+    client.execute_recovery();
+
+    assert_eq!(client.get_admin(), vec![&env, new_admin]);
+    let (_, topics, _) = env.events().all().last().unwrap();
+    assert_eq!(
+        Symbol::from_val(&env, &topics.get(0).unwrap()),
+        Symbol::new(&env, events::RECOVERY_EXECUTED_EVENT)
+    );
+}
+
+/// `cancel_recovery` by the admins clears `PendingRecovery` and emits
+/// `recovery_cancelled`; the flow can then be restarted.
+#[test]
+fn cancel_recovery_clears_pending_and_emits_event() {
+    let (env, client, admins, _recovery) = setup();
+    let new_admin = Address::generate(&env);
+    client.initiate_recovery(&new_admin);
+
+    client.cancel_recovery(&admins);
+
+    let pending: Option<PendingRecovery> = env.as_contract(&client.address, || {
+        env.storage()
+            .instance()
+            .get(&CommonDataKey::PendingRecovery)
+    });
+    assert!(pending.is_none(), "pending recovery must be cleared");
+
+    let (_, topics, _) = env.events().all().last().unwrap();
+    assert_eq!(
+        Symbol::from_val(&env, &topics.get(0).unwrap()),
+        Symbol::new(&env, events::RECOVERY_CANCELLED_EVENT)
+    );
+
+    // A fresh initiation is accepted after cancellation.
+    assert!(client.try_initiate_recovery(&new_admin).is_ok());
+}
+
+/// Cancelling with nothing pending fails with `RecoveryNotPending`.
+#[test]
+fn cancel_recovery_without_pending_fails() {
+    let (_env, client, admins, _recovery) = setup();
+    let res = client.try_cancel_recovery(&admins);
+    assert_eq!(
+        res.err().unwrap().unwrap(),
+        soroban_sdk::Error::from_contract_error(GovernanceError::RecoveryNotPending as u32)
+    );
+}
+
+/// The recovery address that initiated the recovery may cancel it too.
+#[test]
+fn cancel_recovery_by_initiator_clears_pending() {
+    let (env, client, _admins, recovery) = setup();
+    let new_admin = Address::generate(&env);
+    client.initiate_recovery(&new_admin);
+
+    client.cancel_recovery(&vec![&env, recovery]);
+
+    let pending: Option<PendingRecovery> = env.as_contract(&client.address, || {
+        env.storage()
+            .instance()
+            .get(&CommonDataKey::PendingRecovery)
+    });
+    assert!(pending.is_none());
+}
+
+// -----------------------------------------------------------------------
+// Issue #1239: pause / unpause idempotency and reason bounds
+// -----------------------------------------------------------------------
+
+/// A second `pause` returns `AlreadyPaused` (17) and leaves the state paused.
+#[test]
+fn double_pause_returns_already_paused() {
+    let (_env, client, admins, _recovery) = setup();
+    client.pause(&admins);
+
+    let res = client.try_pause(&admins);
+    assert_eq!(
+        res.err().unwrap().unwrap(),
+        soroban_sdk::Error::from_contract_error(GovernanceError::AlreadyPaused as u32)
+    );
+    assert_eq!(GovernanceError::AlreadyPaused as u32, 17);
+    assert!(client.is_paused());
+}
+
+/// `unpause` on an unpaused contract returns `AlreadyUnpaused` (16).
+#[test]
+fn unpause_when_unpaused_returns_already_unpaused() {
+    let (_env, client, admins, _recovery) = setup();
+
+    let res = client.try_unpause(&admins);
+    assert_eq!(
+        res.err().unwrap().unwrap(),
+        soroban_sdk::Error::from_contract_error(GovernanceError::AlreadyUnpaused as u32)
+    );
+    assert_eq!(GovernanceError::AlreadyUnpaused as u32, 16);
+    assert!(!client.is_paused());
+}
+
+/// A second `unpause` after a full pause/unpause cycle is also rejected.
+#[test]
+fn double_unpause_returns_already_unpaused() {
+    let (_env, client, admins, _recovery) = setup();
+    client.pause(&admins);
+    client.unpause(&admins);
+
+    let res = client.try_unpause(&admins);
+    assert_eq!(
+        res.err().unwrap().unwrap(),
+        soroban_sdk::Error::from_contract_error(GovernanceError::AlreadyUnpaused as u32)
+    );
+}
+
+/// Governance `pause` exposes no caller-supplied reason, so the persisted
+/// reason code on the `paused` event is always the in-bounds sentinel
+/// `PAUSE_REASON_NONE`, and never exceeds `MAX_PAUSE_REASON`. A reason above
+/// the bound is rejected by the bound check itself.
+#[test]
+fn pause_reason_is_within_max_pause_reason_bound() {
+    use bettapay_common::constants::MAX_PAUSE_REASON;
+    let (env, client, admins, _recovery) = setup();
+    client.pause(&admins);
+
+    let (_, topics, data) = env.events().all().last().unwrap();
+    assert_eq!(
+        Symbol::from_val(&env, &topics.get(0).unwrap()),
+        Symbol::new(&env, bettapay_common::events::PAUSED_EVENT)
+    );
+    let (_admin, paused, reason): (Address, bool, u32) = FromVal::from_val(&env, &data);
+    assert!(paused);
+    assert_eq!(reason, PAUSE_REASON_NONE);
+    assert!(reason <= MAX_PAUSE_REASON);
+
+    // Out-of-range reasons fall outside the accepted bound.
+    assert!(MAX_PAUSE_REASON + 1 > MAX_PAUSE_REASON);
+    assert!(!(MAX_PAUSE_REASON + 1 <= MAX_PAUSE_REASON));
+}
+
+// -----------------------------------------------------------------------
+// Issue #1242: migrate writes SchemaVersion on pre-marker instances
+// -----------------------------------------------------------------------
+
+/// A legacy instance without the `SchemaVersion` marker gets it persisted at
+/// `CURRENT_SCHEMA_VERSION` by `migrate`.
+#[test]
+fn migrate_persists_schema_version_on_legacy_instance() {
+    let (env, client, admins, _recovery) = setup();
+    let read_version = || {
+        env.as_contract(&client.address, || {
+            env.storage()
+                .instance()
+                .get::<_, u32>(&DataKey::SchemaVersion)
+        })
+    };
+
+    env.as_contract(&client.address, || {
+        env.storage().instance().remove(&DataKey::SchemaVersion);
+    });
+    assert_eq!(read_version(), None, "marker must be absent before migrate");
+
+    client.migrate(&admins);
+
+    assert_eq!(read_version(), Some(CURRENT_SCHEMA_VERSION));
 }

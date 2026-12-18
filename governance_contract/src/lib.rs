@@ -972,6 +972,14 @@ fn run_migrations(env: &Env) {
             .instance()
             .set(&DataKey::SchemaVersion, &version);
     }
+    // Legacy instances deployed before the marker existed have no stored
+    // `SchemaVersion`; `read_schema_version` reports them as current, so the
+    // loop above never writes it. Persist the marker explicitly.
+    if !env.storage().instance().has(&DataKey::SchemaVersion) {
+        env.storage()
+            .instance()
+            .set(&DataKey::SchemaVersion, &CURRENT_SCHEMA_VERSION);
+    }
 }
 
 /// Returns the instance-storage schema version, defaulting to the current
