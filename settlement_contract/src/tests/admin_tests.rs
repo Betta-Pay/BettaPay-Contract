@@ -1144,6 +1144,14 @@ fn pause_then_upgrade_then_unpause() {
         client.is_paused(),
         "contract must remain paused after upgrade"
     );
+    // The freshly built release WASM (`cargo build --release --target wasm32-unknown-unknown -p
+    // settlement_contract`, required by the include_bytes! above) now serves calls: the embedded
+    // build reports the same schema version as the source.
+    assert_eq!(
+        client.version(),
+        CURRENT_SCHEMA_VERSION,
+        "version() must match after upgrading to the compiled release WASM"
+    );
 
     // 4. Unpause restores payment processing (no AlreadyUnpaused raised).
     let unpause_res = client.try_unpause(&admins);
@@ -2409,6 +2417,8 @@ fn upgrade_rejects_non_zero_never_uploaded_hash_without_side_effects() {
         Symbol::from_val(&env, &topics.get(0).unwrap()),
         upgraded_topic
     );
+    // Post-upgrade the compiled release WASM answers version() with the current schema version.
+    assert_eq!(client.version(), CURRENT_SCHEMA_VERSION);
 }
 
 // ---------------------------------------------------------------------------

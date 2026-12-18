@@ -40,12 +40,61 @@ require_arg() {
   fi
 }
 
+# Install hint for the CLI tools the scripts depend on.
+tool_install_hint() {
+  case "$1" in
+    stellar | soroban) echo "Install the Stellar CLI: https://developers.stellar.org/docs/tools/cli/install-cli" ;;
+    jq) echo "Install jq: https://jqlang.github.io/jq/download/" ;;
+    *) echo "Install '$1' and make sure it is on your PATH." ;;
+  esac
+}
+
 assert_command() {
   local cmd="$1"
   if ! command -v "$cmd" >/dev/null 2>&1; then
-    log_error "Required command '$cmd' is not installed or not in PATH."
+    log_error "Required command '$cmd' is not installed or not in PATH. $(tool_install_hint "$cmd")"
     exit 1
   fi
+}
+
+# Check several tools at once and report every missing one before exiting.
+# Usage: require_tools stellar jq
+require_tools() {
+  local tool missing=0
+  for tool in "$@"; do
+    if ! command -v "$tool" >/dev/null 2>&1; then
+      log_error "Missing required tool '$tool'. $(tool_install_hint "$tool")"
+      missing=1
+    fi
+  done
+  if [ "$missing" -ne 0 ]; then
+    exit 1
+  fi
+}
+
+# Fail fast when an environment variable is unset or empty.
+# Usage: require_env NAME [HINT]
+require_env() {
+  local name="$1" hint="${2:-}"
+  if [ -z "${!name:-}" ]; then
+    log_error "Required environment variable '$name' is not set.${hint:+ $hint}"
+    exit 1
+  fi
+}
+
+# Print the installed Stellar CLI version (e.g. 21.5.0), or nothing when it cannot be detected.
+stellar_cli_version() {
+  local bin out
+  for bin in stellar soroban; do
+    if command -v "$bin" >/dev/null 2>&1; then
+      out="$("$bin" --version 2>/dev/null | head -n 1)" || true
+      if [[ "$out" =~ ([0-9]+([.][0-9]+)+) ]]; then
+        printf '%s\n' "${BASH_REMATCH[1]}"
+      fi
+      return 0
+    fi
+  done
+  return 0
 }
 
 assert_file_exists() {
@@ -125,6 +174,9 @@ assert_reason_code() {
 # Usage: invoke_view CONTRACT_ID FUNCTION
 invoke_view() {
   local reply
+  require_env SOROBAN_SOURCE "Set it to the source account or identity name."
+  require_env SOROBAN_RPC_URL "Set it to the RPC endpoint of the target network."
+  require_env SOROBAN_NETWORK_PASSPHRASE "Set it to the network passphrase of the target network."
   reply="$(soroban contract invoke \
     --id "$1" \
     --source-account "$SOROBAN_SOURCE" \
@@ -145,6 +197,8 @@ invoke_contract_init() {
   local admins="$4"
   local threshold="$5"
   shift 5
+  require_env SOROBAN_RPC_URL "Set it to the RPC endpoint of the target network."
+  require_env SOROBAN_NETWORK_PASSPHRASE "Set it to the network passphrase of the target network."
 
   soroban contract invoke \
     --id "$contract_id" \

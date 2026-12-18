@@ -6,6 +6,8 @@ resolver = "2"
 edition = "2021"
 license = "MIT"
 publish = false
+# Keep in sync with rust-toolchain.toml and the CI toolchain (1.85.0) so local and CI builds match.
+rust-version = "1.85"
 
 [workspace.dependencies]
 soroban-sdk = "21.7.7"
