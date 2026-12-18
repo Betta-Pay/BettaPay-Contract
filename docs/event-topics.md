@@ -119,6 +119,16 @@ Settlement previously prefixed the caller address, which made indexers decode
 the same topic differently depending on the emitting contract. Keep both call
 sites on the helper so the arity and types cannot drift apart again.
 
+### `paused` and `unpaused` payloads
+
+Both contracts publish the same pause-event shapes through the shared helpers:
+
+- `paused`: topics `(Symbol("paused"),)`, data `(Address admin, true, u32 reason)`.
+- `unpaused`: topics `(Symbol("unpaused"),)`, data `(Address admin, false)`.
+
+The pause reason is present only on `paused`; `unpaused` intentionally has one
+fewer data field.
+
 ## Stability and changes
 
 `settlement_contract/src/tests/event_topic_registry_tests.rs` pins the complete

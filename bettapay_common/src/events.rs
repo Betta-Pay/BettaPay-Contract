@@ -394,17 +394,30 @@ mod tests {
     #[test]
     fn paused_and_unpaused_payload_arities_are_canonical() {
         let env = Env::default();
+        let contract_id = env.register_contract(None, DummyContract);
         let admin = Address::generate(&env);
 
-        emit_paused(&env, &admin, 7);
-        let (_, _, paused_data) = env.events().all().last().unwrap();
-        let paused_payload: (Address, bool, u32) = FromVal::from_val(&env, &paused_data);
-        assert_eq!(paused_payload, (admin.clone(), true, 7));
+        env.as_contract(&contract_id, || {
+            emit_paused(&env, &admin, 7);
+            let (_, paused_topics, paused_data) = env.events().all().last().unwrap();
+            assert_eq!(paused_topics.len(), 1);
+            assert_eq!(
+                Symbol::from_val(&env, &paused_topics.get(0).unwrap()),
+                Symbol::new(&env, PAUSED_EVENT)
+            );
+            let paused_payload: (Address, bool, u32) = FromVal::from_val(&env, &paused_data);
+            assert_eq!(paused_payload, (admin.clone(), true, 7));
 
-        emit_unpaused(&env, &admin);
-        let (_, _, unpaused_data) = env.events().all().last().unwrap();
-        let unpaused_payload: (Address, bool) = FromVal::from_val(&env, &unpaused_data);
-        assert_eq!(unpaused_payload, (admin, false));
+            emit_unpaused(&env, &admin);
+            let (_, unpaused_topics, unpaused_data) = env.events().all().last().unwrap();
+            assert_eq!(unpaused_topics.len(), 1);
+            assert_eq!(
+                Symbol::from_val(&env, &unpaused_topics.get(0).unwrap()),
+                Symbol::new(&env, UNPAUSED_EVENT)
+            );
+            let unpaused_payload: (Address, bool) = FromVal::from_val(&env, &unpaused_data);
+            assert_eq!(unpaused_payload, (admin, false));
+        });
     }
 
     #[test]
