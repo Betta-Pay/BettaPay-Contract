@@ -56,7 +56,7 @@ fn failed_governance_call_preserves_the_existing_settlement_rule() {
     };
     assert_eq!(
         client.try_set_settlement_rule(&admins, &merchant, &attempted_rule),
-        Err(Ok(SettlementError::GovernanceCallFailed.into())),
+        Err(Ok(soroban_sdk::Error::from_contract_error(SettlementError::GovernanceCallFailed as u32))),
         "the live settlement call must surface the failing governance call"
     );
 

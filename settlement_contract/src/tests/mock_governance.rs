@@ -7,7 +7,7 @@
 //! - [`MockGovMode::Trap`]: `get_fee_config` panics/traps during invocation.
 
 use crate::GovFeeConfig;
-use soroban_sdk::{contract, contractimpl, contracttype, Address, Env, IntoVal, Map, Symbol, Val};
+use soroban_sdk::{contract, contractimpl, contracttype, Address, Env, IntoVal, Map, Symbol, TryFromVal, Val};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[contracttype]

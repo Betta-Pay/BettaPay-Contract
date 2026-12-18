@@ -6,7 +6,7 @@ use soroban_sdk::{contracttype, Address, Bytes, BytesN, Vec};
 // this contract keeps working unchanged.
 pub use bettapay_common::types::{Bps, SettlementRule};
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 #[contracttype]
 pub struct FeeSplit {
     /// The total gross amount of the payment.
