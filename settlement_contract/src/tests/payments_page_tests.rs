@@ -123,3 +123,54 @@ fn batch_over_max_panics_batch_too_large() {
         "refs over MAX_PAYMENTS_BATCH must be rejected with BatchTooLarge"
     );
 }
+
+// ---------------------------------------------------------------------------
+// Soroban budget at the maximum batch size (issue #1278)
+// ---------------------------------------------------------------------------
+
+/// Soroban mainnet per-transaction limits (CPU instructions, memory bytes).
+const MAINNET_CPU_LIMIT: u64 = 100_000_000;
+const MAINNET_MEM_LIMIT: u64 = 41_943_040;
+
+/// `get_payments` and `prune_payments` at exactly `MAX_PAYMENTS_BATCH`
+/// references must fit well inside one transaction's budget. Logs the measured
+/// cost and requires it to stay below half of the mainnet limits, which is
+/// what makes `MAX_PAYMENTS_BATCH` a safe documented maximum (see policy.rs).
+#[test]
+fn max_batch_get_and_prune_stay_below_half_of_mainnet_limits() {
+    let (env, client, admins, merchant) = setup();
+    client.register_merchant(&admins, &merchant);
+
+    let mut refs: Vec<BytesN<32>> = Vec::new(&env);
+    for index in 1..=MAX_PAYMENTS_BATCH {
+        let reference = reference(&env, index as u8);
+        client.store_payment_reference(&merchant, &reference, &1_000);
+        refs.push_back(reference);
+    }
+    assert_eq!(refs.len(), MAX_PAYMENTS_BATCH);
+
+    env.budget().reset_default();
+    let page = client.get_payments(&merchant, &refs, &0, &soroban_sdk::vec![&env]);
+    let (get_cpu, get_mem) = (
+        env.budget().cpu_instruction_cost(),
+        env.budget().memory_bytes_cost(),
+    );
+    assert_eq!(page.records.len(), MAX_PAYMENTS_BATCH);
+
+    env.budget().reset_default();
+    let removed = client.prune_payments(&admins, &merchant, &refs);
+    let (prune_cpu, prune_mem) = (
+        env.budget().cpu_instruction_cost(),
+        env.budget().memory_bytes_cost(),
+    );
+    assert_eq!(removed, MAX_PAYMENTS_BATCH);
+
+    std::println!(
+        "max batch ({MAX_PAYMENTS_BATCH}): get_payments cpu={get_cpu} mem={get_mem}; prune_payments cpu={prune_cpu} mem={prune_mem}"
+    );
+
+    for (name, cpu, mem) in [("get_payments", get_cpu, get_mem), ("prune_payments", prune_cpu, prune_mem)] {
+        assert!(cpu < MAINNET_CPU_LIMIT / 2, "{name} CPU {cpu} must stay below half the mainnet limit");
+        assert!(mem < MAINNET_MEM_LIMIT / 2, "{name} memory {mem} must stay below half the mainnet limit");
+    }
+}

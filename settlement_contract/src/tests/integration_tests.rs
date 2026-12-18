@@ -2064,3 +2064,52 @@ fn get_payments_returns_records_in_input_ref_order() {
         Some(Ok(SettlementError::BatchTooLarge.into()))
     );
 }
+
+// ---------------------------------------------------------------------------
+// Soroban budget: store_payment_reference (issue #1277)
+// ---------------------------------------------------------------------------
+
+/// Soroban mainnet per-transaction limits (CPU instructions, memory bytes).
+const MAINNET_CPU_LIMIT: u64 = 100_000_000;
+const MAINNET_MEM_LIMIT: u64 = 41_943_040;
+
+/// `store_payment_reference` is the payment recording path (there is no
+/// separate settle entry point: the settlement split is computed and stored
+/// in the same call). Measures its CPU and memory use against a fresh budget,
+/// logs it, and requires it to stay below half of the mainnet limits so
+/// governance fee lookups and future growth keep comfortable headroom. The
+/// call does one keyed read/write per record, so an O(n) scan would show up
+/// here as a jump in CPU between the first and the 50th payment.
+#[test]
+fn store_payment_reference_budget_stays_below_half_of_mainnet_limits() {
+    let (env, _gov_client, _gov_admins, settle_client, settle_admins, merchant) = setup_both();
+    settle_client.register_merchant(&settle_admins, &merchant);
+
+    let measure = |tag: u8| -> (u64, u64) {
+        let payment_ref = BytesN::<32>::from_array(&env, &[tag; 32]);
+        env.budget().reset_default();
+        settle_client.store_payment_reference(&merchant, &payment_ref, &10_000);
+        (
+            env.budget().cpu_instruction_cost(),
+            env.budget().memory_bytes_cost(),
+        )
+    };
+
+    let (first_cpu, first_mem) = measure(1);
+    for tag in 2..50u8 {
+        measure(tag);
+    }
+    let (late_cpu, late_mem) = measure(50);
+
+    std::println!(
+        "store_payment_reference budget: first cpu={first_cpu} mem={first_mem}; 50th cpu={late_cpu} mem={late_mem}"
+    );
+
+    assert!(late_cpu < MAINNET_CPU_LIMIT / 2, "CPU {late_cpu} must stay below half the mainnet limit");
+    assert!(late_mem < MAINNET_MEM_LIMIT / 2, "memory {late_mem} must stay below half the mainnet limit");
+    // Cost must not grow with the number of stored payments (no storage scans).
+    assert!(
+        late_cpu <= first_cpu + first_cpu / 2,
+        "CPU grew from {first_cpu} to {late_cpu} as records accumulated"
+    );
+}
