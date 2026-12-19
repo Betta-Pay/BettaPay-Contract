@@ -17,28 +17,69 @@ use crate::constants::BPS_DENOMINATOR;
 ///
 /// Provides explicit conversion methods and fee arithmetic helpers to prevent
 /// ad-hoc inline casting (`as i128`) and potential truncation or calculation errors.
+///
+/// # Examples
+///
+/// ```
+/// use bettapay_common::types::Bps;
+///
+/// let fee_rate = Bps::new(250); // 2.5% (250 basis points)
+/// assert_eq!(fee_rate.value(), 250);
+/// assert_eq!(fee_rate.as_i128(), 250i128);
+///
+/// // Calculate fee for $100.00 (10000 cents)
+/// let amount = 10_000i128;
+/// let fee = fee_rate.calculate_fee_ceil(amount);
+/// assert_eq!(fee, Some(250)); // $2.50 fee
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 #[contracttype]
 pub struct Bps(pub u32);
 
 impl Bps {
     /// Constructs a new `Bps` instance.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use bettapay_common::types::Bps;
+    ///
+    /// let rate = Bps::new(100); // 1% (100 basis points)
+    /// assert_eq!(rate.value(), 100);
+    /// ```
+    #[must_use]
     pub const fn new(value: u32) -> Self {
         Self(value)
     }
 
     /// Returns the underlying `u32` basis point value.
+    #[must_use]
     pub const fn value(self) -> u32 {
         self.0
     }
 
     /// Converts basis points to `i128` for safe fee arithmetic.
+    #[must_use]
     pub const fn as_i128(self) -> i128 {
         self.0 as i128
     }
 
     /// Calculates ceil-rounded fee amount for a given gross amount:
     /// `ceil(amount * bps / BPS_DENOMINATOR) = (amount * bps + BPS_DENOMINATOR - 1) / BPS_DENOMINATOR`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use bettapay_common::types::Bps;
+    ///
+    /// let rate = Bps::new(250); // 2.5%
+    /// assert_eq!(rate.calculate_fee_ceil(10_000), Some(250));
+    /// assert_eq!(rate.calculate_fee_ceil(0), Some(0));
+    ///
+    /// // Zero rate always returns zero fee
+    /// let zero_rate = Bps::new(0);
+    /// assert_eq!(zero_rate.calculate_fee_ceil(10_000), Some(0));
+    /// ```
     ///
     /// # Checked-math policy (issue #989)
     ///
@@ -54,6 +95,7 @@ impl Bps {
     /// trapping with a host arithmetic-overflow panic.
     ///
     /// A zero basis-point rate returns `Some(0)` for any amount.
+    #[must_use]
     pub fn calculate_fee_ceil(self, amount: i128) -> Option<i128> {
         let denom = BPS_DENOMINATOR as i128;
         amount
@@ -116,11 +158,13 @@ pub struct SettlementRule {
 
 impl SettlementRule {
     /// Returns the platform fee as a typed `Bps` wrapper.
+    #[must_use]
     pub fn platform_bps(&self) -> Bps {
         Bps::new(self.platform_fee_bps)
     }
 
     /// Returns the network fee as a typed `Bps` wrapper.
+    #[must_use]
     pub fn network_bps(&self) -> Bps {
         Bps::new(self.network_fee_bps)
     }

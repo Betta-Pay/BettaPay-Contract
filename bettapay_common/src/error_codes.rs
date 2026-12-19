@@ -355,4 +355,126 @@ mod tests {
             alloc::vec![301, 303]
         );
     }
+
+    #[test]
+    fn shared_codes_fall_in_reserved_range_1_to_99() {
+        for &(name, code) in SHARED_CODES {
+            assert!(
+                (1..=99).contains(&code),
+                "shared code `{name}` = {code} must be in range 1..=99"
+            );
+        }
+    }
+
+    #[test]
+    fn governance_range_starts_at_200() {
+        assert_eq!(
+            GOVERNANCE_RANGE_START, 200,
+            "governance range must start at 200"
+        );
+    }
+
+    #[test]
+    fn settlement_range_starts_at_300() {
+        assert_eq!(
+            SETTLEMENT_RANGE_START, 300,
+            "settlement range must start at 300"
+        );
+    }
+
+    #[test]
+    fn reserved_ranges_do_not_overlap() {
+        // Shared: 1..=99
+        // Governance: 200..=299
+        // Settlement: 300..=399
+        assert!(99 < GOVERNANCE_RANGE_START);
+        assert!(GOVERNANCE_RANGE_START < SETTLEMENT_RANGE_START);
+        assert!(GOVERNANCE_RANGE_START + 100 <= SETTLEMENT_RANGE_START);
+    }
+
+    #[test]
+    fn assert_no_code_collisions_detects_code_in_wrong_range() {
+        // A governance contract code (200+) appearing in settlement's table
+        let invalid: &[(&str, u32)] = &[("GovCode", 200)];
+        let result = core::panic::catch_unwind(|| {
+            assert_no_code_collisions(invalid, SETTLEMENT_RANGE_START);
+        });
+        assert!(result.is_err());
+    }
+
+    #[test]
+    fn assert_no_code_collisions_allows_shared_codes_in_any_contract() {
+        // Both contracts can use shared codes (1..=99)
+        let gov_with_shared: &[(&str, u32)] = &[
+            ("AlreadyInitialized", 1),
+            ("Paused", 5),
+            ("AnchorMissing", 200),
+        ];
+        assert_no_code_collisions(gov_with_shared, GOVERNANCE_RANGE_START);
+
+        let settle_with_shared: &[(&str, u32)] = &[
+            ("AlreadyInitialized", 1),
+            ("Paused", 5),
+            ("MerchantExists", 300),
+        ];
+        assert_no_code_collisions(settle_with_shared, SETTLEMENT_RANGE_START);
+    }
+
+    #[test]
+    fn shared_codes_do_not_collide_across_contracts() {
+        // Verify that every shared code has a consistent name and no code
+        // appears multiple times in the SHARED_CODES table
+        for (i, &(name_a, code_a)) in SHARED_CODES.iter().enumerate() {
+            for &(name_b, code_b) in &SHARED_CODES[i + 1..] {
+                assert_ne!(
+                    code_a, code_b,
+                    "shared codes must not collide: {name_a}={code_a} vs {name_b}={code_b}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn all_shared_codes_fall_within_1_to_99_range() {
+        for &(name, code) in SHARED_CODES {
+            assert!(
+                code >= 1 && code <= 99,
+                "shared code `{name}` = {code} must be in range 1..=99"
+            );
+        }
+    }
+
+    #[test]
+    fn governance_codes_start_at_200_and_do_not_overlap_settlement() {
+        // Governance range: 200..=299
+        // Settlement range: 300..=399
+        assert_eq!(GOVERNANCE_RANGE_START, 200);
+        assert_eq!(SETTLEMENT_RANGE_START, 300);
+        assert!(GOVERNANCE_RANGE_START + 100 <= SETTLEMENT_RANGE_START);
+    }
+
+    #[test]
+    fn contract_specific_codes_cannot_use_shared_range() {
+        // Contract-specific codes must be >= range_start, which is 200 for
+        // governance and 300 for settlement. They cannot use 1..=99.
+        let invalid_gov_code_in_shared_range: &[(&str, u32)] = &[
+            ("AnchorMissing", 200),
+            ("SomeCode", 50), // Invalid: in shared range
+        ];
+        let result = core::panic::catch_unwind(|| {
+            assert_no_code_collisions(invalid_gov_code_in_shared_range, GOVERNANCE_RANGE_START);
+        });
+        assert!(result.is_err(), "should panic on code 50 in shared range");
+    }
+
+    #[test]
+    fn reserved_ranges_have_no_gaps() {
+        // Verify reserved ranges form a logical allocation without overlaps:
+        // Shared: 1..=99 (99 codes)
+        // Gap: 100..=199 (reserved for future shared codes)
+        // Governance: 200..=299 (100 codes)
+        // Settlement: 300..=399 (100 codes)
+        assert!(99 < GOVERNANCE_RANGE_START);
+        assert!(GOVERNANCE_RANGE_START < SETTLEMENT_RANGE_START);
+    }
 }

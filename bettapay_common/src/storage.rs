@@ -70,6 +70,7 @@ pub enum CommonDataKey {
 /// Callers that specifically need to keep the instance entry warm (e.g. a
 /// path that only ever reads `is_paused` and no other instance key) should
 /// call [`bump_instance_ttl`] themselves.
+#[must_use]
 pub fn is_paused(env: &Env) -> bool {
     env.storage()
         .instance()
@@ -127,6 +128,7 @@ pub fn apply_unpause(env: &Env, admin: &Address) {
 /// Returns `None` if `admins` is empty; callers are expected to map that to
 /// their own `NotInitialized`/`InvalidAdmin` error, since an empty admin
 /// list should not be reachable once a contract is initialised.
+#[must_use]
 pub fn primary_admin(admins: &Vec<Address>) -> Option<Address> {
     admins.get(0)
 }
@@ -242,6 +244,7 @@ pub enum ValidationError {
 pub const ZERO_ADDRESS_STRKEY: &str = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF";
 
 /// Constructs the zero-address `Address` sentinel for the current environment.
+#[must_use]
 pub fn zero_address(env: &Env) -> Address {
     Address::from_string(&String::from_str(env, ZERO_ADDRESS_STRKEY))
 }
@@ -264,6 +267,7 @@ pub fn zero_address(env: &Env) -> Address {
 /// `Address` values directly, which is a cheap host object comparison
 /// (`Address`'s `PartialEq` delegates to the host's `obj_cmp`) with no
 /// per-call `String` allocation on the hot path.
+#[must_use]
 pub fn is_zero_address(env: &Env, address: &Address) -> bool {
     let zero = zero_address(env);
     address == &zero
