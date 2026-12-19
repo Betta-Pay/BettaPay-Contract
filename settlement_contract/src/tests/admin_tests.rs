@@ -1345,6 +1345,103 @@ fn init_rejects_zero_deployer() {
     });
 }
 
+/// Asserts that a rejected `init` left no key of the canonical init set in
+/// instance storage, and that the contract is still uninitialized.
+fn assert_no_init_writes(env: &Env, client: &SettlementContractClient<'static>) {
+    assert!(!client.is_initialized());
+    env.as_contract(&client.address, || {
+        let storage = env.storage().instance();
+        assert!(!storage.has(&DataKey::Admin));
+        assert!(!storage.has(&DataKey::Deployer));
+        assert!(!storage.has(&DataKey::Governance));
+        assert!(!storage.has(&DataKey::Initializing));
+        assert!(!storage.has(&DataKey::SchemaVersion));
+        assert!(!storage.has(&CommonDataKey::Threshold));
+        assert!(!storage.has(&CommonDataKey::RecoveryAddress));
+        assert!(!storage.has(&CommonDataKey::Paused));
+    });
+}
+
+// Issue #1247: init address-validation matrix. Every rejected call must return
+// the typed error and leave no partial storage writes behind.
+#[test]
+fn init_rejects_invalid_addresses_without_partial_writes() {
+    let env = Env::default();
+    env.mock_all_auths();
+    let zero = bettapay_common::storage::zero_address(&env);
+    let admin = Address::generate(&env);
+    let admins = soroban_sdk::vec![&env, admin.clone()];
+    let valid_governance = register_governance(&env);
+    let valid_recovery = Address::generate(&env);
+
+    let fresh_client = || {
+        let contract_id = env.register_contract(None, SettlementContract);
+        SettlementContractClient::new(&env, &contract_id)
+    };
+
+    // Zero deployer -> ZeroAddress (306).
+    let client = fresh_client();
+    let res = client.try_init(&zero, &admins, &1, &valid_governance, &valid_recovery);
+    assert_eq!(
+        res.unwrap_err().unwrap(),
+        soroban_sdk::Error::from_contract_error(SettlementError::ZeroAddress as u32)
+    );
+    assert_no_init_writes(&env, &client);
+
+    // Zero governance -> InvalidGovernance (309).
+    let client = fresh_client();
+    let deployer = Address::generate(&env);
+    let res = client.try_init(&deployer, &admins, &1, &zero, &valid_recovery);
+    assert_eq!(
+        res.unwrap_err().unwrap(),
+        soroban_sdk::Error::from_contract_error(SettlementError::InvalidGovernance as u32)
+    );
+    assert_no_init_writes(&env, &client);
+
+    // Self governance -> InvalidGovernance (309).
+    let client = fresh_client();
+    let res = client.try_init(&deployer, &admins, &1, &client.address, &valid_recovery);
+    assert_eq!(
+        res.unwrap_err().unwrap(),
+        soroban_sdk::Error::from_contract_error(SettlementError::InvalidGovernance as u32)
+    );
+    assert_no_init_writes(&env, &client);
+
+    // Zero recovery -> InvalidRecoveryAddress (7).
+    let client = fresh_client();
+    let res = client.try_init(&deployer, &admins, &1, &valid_governance, &zero);
+    assert_eq!(
+        res.unwrap_err().unwrap(),
+        soroban_sdk::Error::from_contract_error(SettlementError::InvalidRecoveryAddress as u32)
+    );
+    assert_no_init_writes(&env, &client);
+
+    // Recovery inside the admin set -> InvalidRecoveryAddress (7).
+    let client = fresh_client();
+    let res = client.try_init(&deployer, &admins, &1, &valid_governance, &admin);
+    assert_eq!(
+        res.unwrap_err().unwrap(),
+        soroban_sdk::Error::from_contract_error(SettlementError::InvalidRecoveryAddress as u32)
+    );
+    assert_no_init_writes(&env, &client);
+
+    // Recovery as a non-first member of a multi-admin set is also rejected.
+    let client = fresh_client();
+    let second = Address::generate(&env);
+    let two_admins = soroban_sdk::vec![&env, admin.clone(), second.clone()];
+    let res = client.try_init(&deployer, &two_admins, &2, &valid_governance, &second);
+    assert_eq!(
+        res.unwrap_err().unwrap(),
+        soroban_sdk::Error::from_contract_error(SettlementError::InvalidRecoveryAddress as u32)
+    );
+    assert_no_init_writes(&env, &client);
+
+    // A fully valid call on a fresh contract still succeeds.
+    let client = fresh_client();
+    client.init(&deployer, &admins, &1, &valid_governance, &valid_recovery);
+    assert!(client.is_initialized());
+}
+
 // Issue #904: transfer_admin with threshold greater than new_admins.len() returns
 // InvalidThreshold and leaves Admin and Threshold instance storage unchanged.
 #[test]
