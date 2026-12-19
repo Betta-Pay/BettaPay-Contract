@@ -175,7 +175,7 @@ cargo build
 cargo build --target wasm32-unknown-unknown --release
 
 # Run the full test suite
-cargo test --workspace
+cargo test --workspace --all-targets
 ```
 
 If `cargo` prompts to install the toolchain, accept — `rust-toolchain.toml` handles the rest.
@@ -250,7 +250,7 @@ Contract logic is tested with Soroban's in-memory `Env` in each crate's `#[cfg(t
 
 ```bash
 cargo build --target wasm32-unknown-unknown --release
-cargo test --workspace
+cargo test --workspace --all-targets
 ```
 
 Or invoke the Makefile test target, which runs all workspace tests across `settlement_contract`, `governance_contract`, and `bettapay_common` in both debug and release modes:
@@ -283,7 +283,7 @@ Soroban's `Env` test harness writes a JSON snapshot for every `#[test]` under ea
 - A dedicated test file declared as its own top-level module (`#[cfg(test)] mod foo_tests;`) lands in `test_snapshots/foo_tests/<test_name>.json`. Do not additionally wrap that file's contents in `mod tests { ... }` — that adds a redundant `tests/` segment to the path (`foo_tests/tests/<test_name>.json`) that doesn't match any sibling module and just adds confusion.
 - A crate that groups its test files under one `src/tests/` directory (`settlement_contract/src/tests/`) will legitimately see `test_snapshots/tests/<submodule>/<test_name>.json` — that nesting reflects a real `tests::<submodule>` module path, not a layout bug.
 
-If you intentionally change contract behavior that affects emitted events or storage layout, update snapshots as part of your PR (re-run `cargo test --workspace` to regenerate them, or `make check_snapshots`) and explain the change in the PR description.
+If you intentionally change contract behavior that affects emitted events or storage layout, update snapshots as part of your PR (re-run `cargo test --workspace --all-targets` to regenerate them, or `make check_snapshots`) and explain the change in the PR description.
 
 ### CI parity
 
@@ -473,7 +473,7 @@ cargo clippy --workspace --all-targets --all-features -- -D warnings
 
 # 2. Build release WASM BEFORE running the full test suite (required by WASM upgrade/integration tests)
 cargo build --target wasm32-unknown-unknown --release
-cargo test --workspace
+cargo test --workspace --all-targets
 
 # 3. Dependency and supply-chain policy
 cargo deny check
@@ -499,8 +499,8 @@ make wasm_size
 
 - [ ] `cargo fmt --all --check` passes (uses checked-in [`rustfmt.toml`](rustfmt.toml))
 - [ ] `cargo clippy --workspace --all-targets --all-features -- -D warnings` passes
-- [ ] `cargo build --target wasm32-unknown-unknown --release` succeeds before `cargo test --workspace`
-- [ ] `cargo test --workspace` passes
+- [ ] `cargo build --target wasm32-unknown-unknown --release` succeeds before `cargo test --workspace --all-targets`
+- [ ] `cargo test --workspace --all-targets` passes
 - [ ] `cargo deny check` passes
 - [ ] `docs/ERROR_CODE_REGISTRY.md` updated if any error code changed
 - [ ] `docs/event-topics.md` updated if any event topic or payload changed

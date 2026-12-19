@@ -57,8 +57,8 @@ fmt:
 	cargo fmt --all --check
 
 test: build
-	cargo test --workspace
-	cargo test --workspace --release
+	cargo test --workspace --all-targets
+	cargo test --workspace --all-targets --release
 
 check:
 	cargo check --workspace
