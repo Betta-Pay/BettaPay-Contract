@@ -92,16 +92,15 @@ See [CONTRIBUTING.md](CONTRIBUTING.md#toolchain-pins) for details.
 
 ## Quick Start
 
-> **Note:** Build the release WASM artifacts before running the full workspace test suite so upgrade and cross-contract WASM tests find up-to-date `.wasm` binaries under `target/wasm32-unknown-unknown/release/`.
+> **Note:** Run `make test` for the full workspace test suite. It builds the release WASM artifacts first, which upgrade and cross-contract WASM tests require under `target/wasm32-unknown-unknown/release/`.
 
 ```bash
-# 1. Build WASM release binaries first (required before WASM-backed tests)
-cargo build --target wasm32-unknown-unknown --release
-
-# 2. Run formatting, lint, and full workspace tests
+# 1. Run formatting and lint
 cargo fmt --all --check
 cargo clippy --workspace --all-targets --all-features -- -D warnings
-cargo test --workspace
+
+# 2. Build release WASM artifacts and run workspace tests
+make test
 
 # 3. Check advisories, licenses, and bans
 cargo deny check
@@ -128,8 +127,8 @@ cargo build --target wasm32-unknown-unknown --release -p governance_contract
 ### Test
 
 ```bash
-# Run all tests
-cargo test
+# Run all workspace tests (builds release WASM artifacts first)
+make test
 
 # Run tests for a specific contract
 cargo test -p settlement_contract
