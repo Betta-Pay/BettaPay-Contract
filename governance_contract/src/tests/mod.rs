@@ -1549,6 +1549,33 @@ fn zero_address_and_empty_string_governance_validation() {
     );
 }
 
+// Issue #1244: recovery address changes must not be no-ops or interfere with
+// an active recovery lifecycle.
+#[test]
+fn update_recovery_address_rejects_same_address() {
+    let (_env, client, admins, recovery) = setup();
+
+    let result = client.try_update_recovery_address(&admins, &recovery);
+    assert_eq!(
+        result.unwrap_err().unwrap(),
+        GovernanceError::InvalidRecoveryAddress.into()
+    );
+}
+
+#[test]
+fn update_recovery_address_rejects_while_recovery_is_pending() {
+    let (env, client, admins, _recovery) = setup();
+    let new_admin = Address::generate(&env);
+    let next_recovery = Address::generate(&env);
+    client.initiate_recovery(&new_admin);
+
+    let result = client.try_update_recovery_address(&admins, &next_recovery);
+    assert_eq!(
+        result.unwrap_err().unwrap(),
+        GovernanceError::RecoveryDelayActive.into()
+    );
+}
+
 // -----------------------------------------------------------------------
 // Issue #1227: init rejects empty/duplicate admins and invalid thresholds
 // -----------------------------------------------------------------------
