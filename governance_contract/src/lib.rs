@@ -449,7 +449,17 @@ impl GovernanceContract {
     pub fn update_recovery_address(env: Env, signers: Vec<Address>, new_recovery: Address) {
         verify_admin_auth(&env, &signers, read_threshold(&env));
         let admin = signers.get(0).unwrap();
+        if env
+            .storage()
+            .instance()
+            .has(&CommonDataKey::PendingRecovery)
+        {
+            panic_with_error!(&env, GovernanceError::RecoveryDelayActive);
+        }
         assert_not_zero(&env, &new_recovery, GovernanceError::InvalidRecoveryAddress);
+        if new_recovery == read_recovery_address(&env) {
+            panic_with_error!(&env, GovernanceError::InvalidRecoveryAddress);
+        }
         env.storage()
             .instance()
             .set(&CommonDataKey::RecoveryAddress, &new_recovery);
