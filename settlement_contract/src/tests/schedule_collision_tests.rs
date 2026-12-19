@@ -269,3 +269,91 @@ fn get_payment_count_rejects_other_merchant_and_handles_orphaned_merchant() {
     client.unregister_merchant(&admins, &merchant);
     assert_eq!(client.get_payment_count(&merchant, &admins), 1);
 }
+
+// ---------------------------------------------------------------------------
+// Issue #1251: schedule collision and execute/cancel hash-mismatch guards
+// ---------------------------------------------------------------------------
+
+/// A planted same-hash/different-payload slot must be handled consistently by
+/// all three entry points and must never be consumed or overwritten:
+///
+/// * `schedule` -> `OperationHashCollision` (#316), distinct from
+///   `OperationAlreadyScheduled` (#12);
+/// * `execute` and `cancel` -> `OperationNotScheduled` (#11), because the
+///   stored bytes do not belong to the supplied operation.
+#[test]
+fn schedule_execute_cancel_guard_against_hash_mismatch_without_touching_slot() {
+    use crate::errors::SettlementError;
+
+    let (env, client, admins, merchant) = setup();
+    let operation = Operation::RegisterMerchant(merchant);
+    let foreign_xdr = soroban_sdk::Bytes::from_slice(&env, b"foreign payload, same hash slot");
+    // Ripe for execution so only the payload comparison can stop `execute`.
+    let hash = plant_colliding_slot(
+        &env,
+        &client.address,
+        &operation,
+        foreign_xdr.clone(),
+        env.ledger().timestamp(),
+    );
+
+    let collision = client.try_schedule(&admins, &operation, &DEFAULT_TIMELOCK_DELAY_SECONDS);
+    assert_eq!(
+        collision,
+        Err(Ok(SettlementError::OperationHashCollision.into()))
+    );
+    assert_eq!(SettlementError::OperationHashCollision as u32, 316);
+
+    let execute = client.try_execute(&admins.get(0).unwrap(), &operation);
+    assert_eq!(
+        execute,
+        Err(Ok(SettlementError::OperationNotScheduled.into()))
+    );
+
+    let cancel = client.try_cancel(&admins, &operation);
+    assert_eq!(
+        cancel,
+        Err(Ok(SettlementError::OperationNotScheduled.into()))
+    );
+
+    // The foreign slot survives all three rejected calls untouched.
+    let stored: ScheduledOp = env.as_contract(&client.address, || {
+        env.storage()
+            .persistent()
+            .get(&DataKey::ScheduledOperation(hash))
+            .expect("foreign slot must remain occupied")
+    });
+    assert_eq!(stored.operation_xdr, foreign_xdr);
+}
+
+/// Scheduling the same operation twice returns `OperationAlreadyScheduled`
+/// (#12) and leaves the original entry (and queue depth) unchanged.
+#[test]
+fn double_schedule_returns_already_scheduled_and_keeps_original_entry() {
+    use crate::errors::SettlementError;
+
+    let (env, client, admins, merchant) = setup();
+    let operation = Operation::RegisterMerchant(merchant);
+    client.schedule(&admins, &operation, &DEFAULT_TIMELOCK_DELAY_SECONDS);
+    let op_hash: BytesN<32> = env.crypto().sha256(&operation.clone().to_xdr(&env)).into();
+    let read = || -> ScheduledOp {
+        env.as_contract(&client.address, || {
+            env.storage()
+                .persistent()
+                .get(&DataKey::ScheduledOperation(op_hash.clone()))
+                .unwrap()
+        })
+    };
+    let before = read();
+
+    let res = client.try_schedule(&admins, &operation, &DEFAULT_TIMELOCK_DELAY_SECONDS);
+    assert_eq!(
+        res,
+        Err(Ok(SettlementError::OperationAlreadyScheduled.into()))
+    );
+    assert_eq!(SettlementError::OperationAlreadyScheduled as u32, 12);
+    let after = read();
+    assert_eq!(after.operation_xdr, before.operation_xdr);
+    assert_eq!(after.execute_at, before.execute_at);
+    assert_eq!(client.get_pending_operation_count(), 1);
+}

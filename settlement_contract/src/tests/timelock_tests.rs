@@ -1559,3 +1559,122 @@ fn dry_run_emits_no_execution_event() {
         })
     }));
 }
+
+// ---------------------------------------------------------------------------
+// Issue #1249: schedule delay bounds
+// ---------------------------------------------------------------------------
+
+/// Pins all four edges of the accepted delay window in one place:
+/// `MIN - 1` is rejected with `ExecutionNotReady`, `MIN` and `MAX` are accepted,
+/// and `MAX + 1` is rejected with `ExecutionDelayTooLong`. Rejections must not
+/// queue anything.
+#[test]
+fn schedule_delay_bounds_min_minus_one_min_max_and_max_plus_one() {
+    let (env, client, admins, merchant) = setup();
+    env.ledger()
+        .with_mut(|ledger| ledger.timestamp = OVERFLOW_TEST_TIMESTAMP);
+    let operation = Operation::RegisterMerchant(merchant);
+
+    let below = client.try_schedule(&admins, &operation, &(MIN_TIMELOCK_DELAY_SECONDS - 1));
+    assert_eq!(below, Err(Ok(SettlementError::ExecutionNotReady.into())));
+    assert!(read_scheduled_op(&env, &client, &operation).is_none());
+
+    let above = client.try_schedule(&admins, &operation, &(MAX_TIMELOCK_DELAY_SECONDS + 1));
+    assert_eq!(
+        above,
+        Err(Ok(SettlementError::ExecutionDelayTooLong.into()))
+    );
+    assert!(read_scheduled_op(&env, &client, &operation).is_none());
+
+    // MIN is accepted; cancel to free the slot, then MAX is accepted too.
+    client.schedule(&admins, &operation, &MIN_TIMELOCK_DELAY_SECONDS);
+    assert_eq!(
+        read_scheduled_op(&env, &client, &operation)
+            .unwrap()
+            .execute_at,
+        OVERFLOW_TEST_TIMESTAMP + MIN_TIMELOCK_DELAY_SECONDS
+    );
+    client.cancel(&admins, &operation);
+
+    client.schedule(&admins, &operation, &MAX_TIMELOCK_DELAY_SECONDS);
+    assert_eq!(
+        read_scheduled_op(&env, &client, &operation)
+            .unwrap()
+            .execute_at,
+        OVERFLOW_TEST_TIMESTAMP + MAX_TIMELOCK_DELAY_SECONDS
+    );
+}
+
+/// With the ledger clock itself near `u64::MAX`, a delay inside the accepted
+/// window would overflow `timestamp + execute_in`. It must be rejected with the
+/// typed `ExecutionDelayTooLong` error (not a host trap) and queue nothing.
+#[test]
+fn schedule_rejects_timestamp_overflow_near_u64_max() {
+    let (env, client, admins, merchant) = setup();
+    env.ledger()
+        .with_mut(|ledger| ledger.timestamp = u64::MAX - 1);
+    let operation = Operation::RegisterMerchant(merchant);
+
+    for execute_in in [MIN_TIMELOCK_DELAY_SECONDS, MAX_TIMELOCK_DELAY_SECONDS] {
+        let result = client.try_schedule(&admins, &operation, &execute_in);
+        assert_eq!(
+            result,
+            Err(Ok(SettlementError::ExecutionDelayTooLong.into())),
+            "timestamp + {execute_in} overflows u64 and must be rejected cleanly"
+        );
+        assert!(read_scheduled_op(&env, &client, &operation).is_none());
+    }
+    assert_eq!(op_scheduled_event_count(&env), 0);
+}
+
+// ---------------------------------------------------------------------------
+// Issue #1250: schedule payload size limit
+// ---------------------------------------------------------------------------
+
+/// Builds a `TransferAdmin` operation carrying `n` distinct admins.
+fn transfer_admin_with(env: &Env, n: u32) -> Operation {
+    let mut new_admins = soroban_sdk::Vec::new(env);
+    for _ in 0..n {
+        new_admins.push_back(Address::generate(env));
+    }
+    Operation::TransferAdmin(new_admins, 1)
+}
+
+/// Encoded XDR length of `operation`, as measured by `schedule`.
+fn encoded_len(env: &Env, operation: &Operation) -> u32 {
+    operation.clone().to_xdr(env).len()
+}
+
+/// An operation whose XDR exceeds `MAX_SCHEDULED_OPERATION_PAYLOAD_LEN` is
+/// rejected with `PayloadTooLarge` (318) and writes nothing, while the largest
+/// operation that still fits is accepted.
+#[test]
+fn schedule_rejects_oversized_payload_with_payload_too_large() {
+    use crate::MAX_SCHEDULED_OPERATION_PAYLOAD_LEN;
+
+    let (env, client, admins, _merchant) = setup();
+
+    // Find the largest admin count whose encoding still fits the cap.
+    let mut fit = 1u32;
+    while encoded_len(&env, &transfer_admin_with(&env, fit + 1))
+        <= MAX_SCHEDULED_OPERATION_PAYLOAD_LEN
+    {
+        fit += 1;
+    }
+    let fitting = transfer_admin_with(&env, fit);
+    let oversized = transfer_admin_with(&env, fit + 1);
+    assert!(encoded_len(&env, &fitting) <= MAX_SCHEDULED_OPERATION_PAYLOAD_LEN);
+    assert!(encoded_len(&env, &oversized) > MAX_SCHEDULED_OPERATION_PAYLOAD_LEN);
+
+    let result = client.try_schedule(&admins, &oversized, &DEFAULT_TIMELOCK_DELAY_SECONDS);
+    assert_eq!(result, Err(Ok(SettlementError::PayloadTooLarge.into())));
+    assert_eq!(SettlementError::PayloadTooLarge as u32, 318);
+    assert!(read_scheduled_op(&env, &client, &oversized).is_none());
+    assert_eq!(client.get_pending_operation_count(), 0);
+    assert_eq!(op_scheduled_event_count(&env), 0);
+
+    // Boundary: the largest payload under the cap is accepted.
+    client.schedule(&admins, &fitting, &DEFAULT_TIMELOCK_DELAY_SECONDS);
+    assert!(read_scheduled_op(&env, &client, &fitting).is_some());
+    assert_eq!(client.get_pending_operation_count(), 1);
+}
