@@ -46,14 +46,18 @@ fn emits_event_on_initialization() {
 }
 
 #[test]
-#[should_panic(expected = "Error(Contract, #1)")]
 fn rejects_double_initialization() {
     let (env, client, admins, _) = setup();
-    let governance = register_governance(&env);
-    let recovery_address = Address::generate(&env);
+    env.mock_auths(&[]);
     let deployer = Address::generate(&env);
-    client.init(&deployer, &admins, &1, &governance, &recovery_address);
-    let _ = env;
+    let governance = Address::generate(&env);
+    let recovery_address = Address::generate(&env);
+
+    let result = client.try_init(&deployer, &admins, &1, &governance, &recovery_address);
+    assert_eq!(
+        result.unwrap_err().unwrap(),
+        SettlementError::AlreadyInitialized.into()
+    );
 }
 
 // Issue #566: a self-recursive governance must not be able to reenter init.
