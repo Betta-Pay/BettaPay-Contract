@@ -246,6 +246,7 @@ mod tests {
 #[cfg(test)]
 mod compatibility_tests {
     use super::*;
+    use soroban_sdk::testutils::Address as _;
     use soroban_sdk::{contracttype, Env, IntoVal, Val};
 
     // The legacy shape of DataKey in settlement/governance contracts had

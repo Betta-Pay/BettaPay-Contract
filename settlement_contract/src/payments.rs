@@ -13,7 +13,7 @@ use crate::storage::{
     read_payment_count, read_rule_or_default, read_rule_or_default_no_bump, read_threshold,
     verify_admin_auth,
 };
-use crate::types::{Bps, DataKey, FeeSplit, PaymentRecord, PaymentsPage, SettlementRule};
+use crate::types::{DataKey, FeeSplit, PaymentRecord, PaymentsPage, SettlementRule};
 use crate::{SettlementContract, SettlementContractClient};
 
 /// Clamps ceil-rounded fee legs against the gross and derives the merchant remainder.
@@ -57,7 +57,7 @@ fn clamp_fee_legs(gross: i128, platform_fee: i128, network_fee: i128) -> (i128, 
 /// instead of an arithmetic trap or a wrapped value in release builds:
 ///
 /// * `amount * bps + (BPS_DENOMINATOR - 1)` is computed with `checked_mul` /
-///   `checked_add` ([`Bps::calculate_fee_ceil`]); `None` maps to
+///   `checked_add` ([`Bps::calculate_fee_ceil`](crate::types::Bps::calculate_fee_ceil)); `None` maps to
 ///   [`SettlementError::AmountOverflow`].
 /// * The combined platform + network rate is guarded the same way, so an
 ///   overflowing sum also maps to `AmountOverflow` rather than a later trap.

@@ -8,7 +8,7 @@ use soroban_sdk::testutils::{Address as _, Events, Ledger, MockAuth, MockAuthInv
 use soroban_sdk::{Address, Env, FromVal, IntoVal, Symbol, TryFromVal};
 
 use bettapay_common::constants::{
-    BPS_DENOMINATOR, MAX_FEE_BPS, MIN_FEE_BPS, RECOVERY_DELAY_SECONDS,
+    BPS_DENOMINATOR, MAX_FEE_BPS, MIN_FEE_BPS, PAUSE_REASON_NONE, RECOVERY_DELAY_SECONDS,
 };
 use bettapay_common::events::{AdminTransferred, PendingRecovery};
 use bettapay_common::storage::CommonDataKey;
@@ -392,7 +392,7 @@ fn transfer_admin_emits_expected_old_admins_and_enforces_exclusivity() {
 fn pause_flag_changes_state() {
     let (_env, client, admins, _merchant) = setup();
     assert!(!client.is_paused());
-    client.pause(&admins);
+    client.pause(&admins, &PAUSE_REASON_NONE);
     assert!(client.is_paused());
     client.unpause(&admins);
     assert!(!client.is_paused());
@@ -408,7 +408,7 @@ fn pause_flag_changes_state() {
 fn pause_unpause_and_admin_transfer_use_canonical_topics() {
     let (env, client, admins, _merchant) = setup();
 
-    client.pause(&admins);
+    client.pause(&admins, &PAUSE_REASON_NONE);
     let (_, pause_topics, _) = env.events().all().last().unwrap();
     assert_eq!(
         Symbol::from_val(&env, &pause_topics.get(0).unwrap()),
@@ -437,7 +437,7 @@ fn pause_unpause_and_admin_transfer_use_canonical_topics() {
 fn pause_rejected_for_non_admin() {
     let (env, client, _admins, _merchant) = setup();
     let non_admin = Address::generate(&env);
-    client.pause(&soroban_sdk::vec![&env, non_admin]);
+    client.pause(&soroban_sdk::vec![&env, non_admin], &PAUSE_REASON_NONE);
 }
 
 // Issue #470: settlement previously accepted a second `pause` while already
@@ -447,19 +447,19 @@ fn pause_rejected_for_non_admin() {
 #[should_panic(expected = "Error(Contract, #17)")]
 fn double_pause_is_rejected() {
     let (_env, client, admins, _merchant) = setup();
-    client.pause(&admins);
+    client.pause(&admins, &PAUSE_REASON_NONE);
     assert!(client.is_paused());
     // Second pause while already paused must be rejected with AlreadyPaused (#17).
-    client.pause(&admins);
+    client.pause(&admins, &PAUSE_REASON_NONE);
 }
 
 #[test]
 #[should_panic(expected = "Error(Contract, #17)")]
 fn pause_rejected_when_already_paused() {
     let (_env, client, admins, _merchant) = setup();
-    client.pause(&admins);
+    client.pause(&admins, &PAUSE_REASON_NONE);
     // Second pause must reject with AlreadyPaused (#17) and emit no extra event.
-    client.pause(&admins);
+    client.pause(&admins, &PAUSE_REASON_NONE);
 }
 
 #[test]
@@ -475,10 +475,10 @@ fn double_unpause_is_rejected() {
 #[test]
 fn double_pause_emits_no_duplicate_event() {
     let (env, client, admins, _merchant) = setup();
-    client.pause(&admins);
+    client.pause(&admins, &PAUSE_REASON_NONE);
     let events_before = env.events().all().len();
 
-    let result = client.try_pause(&admins);
+    let result = client.try_pause(&admins, &PAUSE_REASON_NONE);
     assert!(result.is_err(), "double pause must be rejected");
     assert_eq!(
         env.events().all().len(),
@@ -491,7 +491,7 @@ fn double_pause_emits_no_duplicate_event() {
 #[test]
 fn double_unpause_emits_no_duplicate_event() {
     let (env, client, admins, _merchant) = setup();
-    client.pause(&admins);
+    client.pause(&admins, &PAUSE_REASON_NONE);
     client.unpause(&admins);
     let events_before = env.events().all().len();
 
@@ -511,7 +511,7 @@ fn pause_unpause_emit_exactly_one_event_per_transition() {
     let (env, client, admins, _merchant) = setup();
 
     let before = env.events().all().len();
-    client.pause(&admins);
+    client.pause(&admins, &PAUSE_REASON_NONE);
     assert_eq!(env.events().all().len(), before + 1);
 
     let before = env.events().all().len();
@@ -531,9 +531,9 @@ fn unpause_rejected_when_already_unpaused() {
 #[should_panic(expected = "Error(Contract, #17)")]
 fn double_pause_emits_no_extra_event() {
     let (env, client, admins, _merchant) = setup();
-    client.pause(&admins);
+    client.pause(&admins, &PAUSE_REASON_NONE);
     let prev = env.events().all().len();
-    client.pause(&admins);
+    client.pause(&admins, &PAUSE_REASON_NONE);
     assert_eq!(
         env.events().all().len(),
         prev,
@@ -558,7 +558,7 @@ fn unpause_when_not_paused_emits_no_event() {
 #[should_panic(expected = "Error(Contract, #5)")]
 fn merchant_registration_blocked_when_paused() {
     let (_env, client, admins, merchant) = setup();
-    client.pause(&admins);
+    client.pause(&admins, &PAUSE_REASON_NONE);
     assert!(client.is_paused());
     // register_merchant calls assert_not_paused, so this must panic with Paused (#9).
     client.register_merchant(&admins, &merchant);
@@ -570,7 +570,7 @@ fn set_settlement_rule_rejected_when_paused() {
     let (_env, client, admins, merchant) = setup();
     client.register_merchant(&admins, &merchant);
 
-    client.pause(&admins);
+    client.pause(&admins, &PAUSE_REASON_NONE);
     assert!(client.is_paused());
 
     let rule = SettlementRule {
@@ -597,7 +597,7 @@ fn clear_settlement_rule_rejected_when_paused() {
     };
     client.set_settlement_rule(&admins, &merchant, &rule);
 
-    client.pause(&admins);
+    client.pause(&admins, &PAUSE_REASON_NONE);
     assert!(client.is_paused());
 
     client.clear_settlement_rule(&admins, &merchant);
@@ -621,7 +621,7 @@ fn set_default_rule_rejected_when_paused() {
     let (_env, client, admins, _merchant) = setup();
 
     // Pause the contract to simulate an emergency state
-    client.pause(&admins);
+    client.pause(&admins, &PAUSE_REASON_NONE);
     assert!(
         client.is_paused(),
         "Contract must be paused before testing rejection"
@@ -651,7 +651,7 @@ fn update_governance_rejected_when_paused_for_non_admin() {
     let (env, client, admins, _merchant) = setup();
     let new_governance = register_governance(&env);
 
-    client.pause(&admins);
+    client.pause(&admins, &PAUSE_REASON_NONE);
     assert!(client.is_paused());
 
     let non_admin = Address::generate(&env);
@@ -664,7 +664,7 @@ fn update_governance_rejected_when_paused_for_admin() {
     let (env, client, admins, _merchant) = setup();
     let new_governance = register_governance(&env);
 
-    client.pause(&admins);
+    client.pause(&admins, &PAUSE_REASON_NONE);
     assert!(client.is_paused());
 
     client.update_governance(&admins, &new_governance);
@@ -675,7 +675,7 @@ fn update_governance_rejected_when_paused_for_admin() {
 fn register_merchant_rejected_when_paused_for_non_admin() {
     let (env, client, admins, merchant) = setup();
 
-    client.pause(&admins);
+    client.pause(&admins, &PAUSE_REASON_NONE);
     assert!(client.is_paused());
 
     let non_admin = Address::generate(&env);
@@ -688,7 +688,7 @@ fn set_settlement_rule_rejected_when_paused_for_non_admin() {
     let (env, client, admins, merchant) = setup();
     client.register_merchant(&admins, &merchant);
 
-    client.pause(&admins);
+    client.pause(&admins, &PAUSE_REASON_NONE);
     assert!(client.is_paused());
 
     let non_admin = Address::generate(&env);
@@ -715,7 +715,7 @@ fn clear_settlement_rule_rejected_when_paused_for_non_admin() {
     };
     client.set_settlement_rule(&admins, &merchant, &rule);
 
-    client.pause(&admins);
+    client.pause(&admins, &PAUSE_REASON_NONE);
     assert!(client.is_paused());
 
     let non_admin = Address::generate(&env);
@@ -726,7 +726,7 @@ fn clear_settlement_rule_rejected_when_paused_for_non_admin() {
 #[should_panic(expected = "Error(Contract, #5)")]
 fn set_default_rule_rejected_when_paused_for_non_admin() {
     let (env, client, admins, _merchant) = setup();
-    client.pause(&admins);
+    client.pause(&admins, &PAUSE_REASON_NONE);
     assert!(client.is_paused());
 
     let non_admin = Address::generate(&env);
@@ -745,7 +745,7 @@ fn unregister_merchant_rejected_when_paused_for_non_admin() {
     let (env, client, admins, merchant) = setup();
     client.register_merchant(&admins, &merchant);
 
-    client.pause(&admins);
+    client.pause(&admins, &PAUSE_REASON_NONE);
     assert!(client.is_paused());
 
     let non_admin = Address::generate(&env);
@@ -994,7 +994,7 @@ fn pause_then_upgrade_then_unpause() {
     let amount = 1_000i128;
     let payment_err = client.try_store_payment_reference(&merchant, &reference, &amount);
     assert_eq!(
-        payment_err.unwrap_err().unwrap(),
+        payment_err.err().expect("payment must fail").unwrap(),
         soroban_sdk::Error::from_contract_error(SettlementError::Paused as u32),
         "store_payment_reference while paused must fail with SettlementError::Paused"
     );
@@ -1352,14 +1352,17 @@ fn update_recovery_address_rotates_address_and_gates_access() {
     assert_eq!(client.get_recovery_address(), new_recovery);
 
     let last = events.last().unwrap();
-    let (contract_id, topics, data) = last;
+    let (contract_id, topics, _data) = last;
     assert_eq!(contract_id, client.address);
     assert_eq!(topics.len(), 2);
     assert_eq!(
         Symbol::from_val(&env, &topics.get(0).unwrap()),
         Symbol::new(&env, bettapay_common::events::RECOVERY_ADDRESS_UPDATED_EVENT)
     );
-    assert_eq!(topics.get(1).unwrap(), new_recovery.clone().into_val(&env));
+    assert_eq!(
+        Address::from_val(&env, &topics.get(1).unwrap()),
+        new_recovery
+    );
 
     let non_admin = Address::generate(&env);
     let res_non_admin = client.try_update_recovery_address(
@@ -1915,7 +1918,7 @@ fn settlement_rule_check_order_parity_across_paths() {
     let missing = Address::generate(&env); // unregistered merchant
 
     // ---- 1. Paused ⇒ Paused (code 5) on both paths ----
-    client.pause(&admins);
+    client.pause(&admins, &PAUSE_REASON_NONE);
 
     let op = Operation::SetSettlementRule(merchant.clone(), valid_rule.clone());
     assert_eq!(
@@ -2247,7 +2250,7 @@ fn migrate_rejected_while_paused() {
 #[should_panic(expected = "Error(Contract, #5)")]
 fn paused_with_bad_auth_yields_paused_over_unauthorized() {
     let (env, client, admins, _merchant) = setup();
-    client.pause(&admins);
+    client.pause(&admins, &PAUSE_REASON_NONE);
     assert!(client.is_paused());
 
     let non_admin = Address::generate(&env);
@@ -2266,7 +2269,7 @@ fn register_merchant_rejects_zero_address() {
 
 #[test]
 fn register_merchant_accepts_valid_address() {
-    let (env, client, admins, merchant) = setup();
+    let (_env, client, admins, merchant) = setup();
     assert!(!client.is_merchant_registered(&merchant));
     client.register_merchant(&admins, &merchant);
     assert!(client.is_merchant_registered(&merchant));
@@ -2322,7 +2325,7 @@ fn re_registering_merchant_clears_archived_tombstone() {
 }
 
 #[test]
-fn zero_address_and_empty_string_validation_tests() {
+fn zero_address_is_rejected_by_admin_entry_points() {
     let (env, client, admins, _merchant) = setup();
     let zero = bettapay_common::storage::zero_address(&env);
 
@@ -2346,12 +2349,12 @@ fn zero_address_and_empty_string_validation_tests() {
         res.unwrap_err().unwrap(),
         SettlementError::ZeroAddress.into()
     );
+}
 
-    // Empty-string address input is rejected during parsing
+#[test]
+#[should_panic(expected = "HostError: Error(Value, InvalidInput)")]
+fn empty_string_is_rejected_when_parsing_address() {
+    let env = Env::default();
     let empty_str = soroban_sdk::String::from_str(&env, "");
-    let empty_res = Address::try_from_string(&empty_str);
-    assert!(
-        empty_res.is_err(),
-        "empty string must fail Address conversion before contract invocation"
-    );
+    Address::from_string(&empty_str);
 }
