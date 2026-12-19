@@ -246,6 +246,7 @@ mod rule_validation_tests {
     use bettapay_common::constants::{BPS_DENOMINATOR, MAX_FEE_BPS, MIN_FEE_BPS};
     use bettapay_common::storage::zero_address;
     use proptest::prelude::*;
+    use soroban_sdk::testutils::Ledger as _;
 
     fn rule(platform_fee_bps: u32, network_fee_bps: u32, delay: u32) -> SettlementRule {
         SettlementRule {
@@ -348,7 +349,7 @@ mod rule_validation_tests {
                 prop_assert!(timelock_client.get_default_rule().is_none());
             }
 
-            let (merchant_env, merchant_client, merchant_admins, merchant) = setup();
+            let (_merchant_env, merchant_client, merchant_admins, merchant) = setup();
             merchant_client.register_merchant(&merchant_admins, &merchant);
             let direct_result = merchant_client.try_set_settlement_rule(
                 &merchant_admins,

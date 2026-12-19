@@ -24,7 +24,14 @@ use super::{register_governance, setup};
 /// Returns the topic[0] `Symbol` of the most recently emitted event.
 fn last_topic(env: &Env) -> Symbol {
     let (_, topics, _) = env.events().all().last().unwrap();
-    Symbol::from_val(env, &topics.get(0).unwrap())
+    let topic = Symbol::from_val(env, &topics.get(0).unwrap());
+    assert!(
+        events::ALL_EVENT_TOPICS
+            .iter()
+            .any(|name| topic == Symbol::new(env, name)),
+        "event topic {topic:?} must be present in the shared registry",
+    );
+    topic
 }
 
 /// Returns the data payload of the most recent `settlement_rule_cleared`

@@ -479,7 +479,7 @@ fn payment_read_entrypoints_bump_the_payment_ttl() {
 
 #[test]
 fn get_settlement_rule_no_bump_returns_same_rule_without_extending_ttl() {
-    let (env, client, admins, merchant) = setup();
+    let (_env, client, admins, merchant) = setup();
 
     let expected = client.get_settlement_rule(&merchant);
     assert!(expected.is_none(), "setup must not set a merchant rule");
