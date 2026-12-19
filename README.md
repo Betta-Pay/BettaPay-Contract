@@ -490,6 +490,9 @@ pub struct PaymentRecord {
 
 | Function | Inputs | Output | Auth / Guard | Error Panics (`SettlementError`) | Description |
 |---|---|---|---|---|---|
+| `supports_interface` | `version: u32` | `bool` | None | None | Returns whether the contract supports the requested interface version. |
+| `version` | None | `u32` | None | None | Returns the schema version of this contract build. |
+| `get_capabilities` | None | `Map<Symbol, bool>` | None | None | Returns the capabilities implemented by this contract build. |
 | `init` | `deployer: Address`, `admins: Vec<Address>`, `threshold: u32`, `governance: Address`, `recovery_address: Address` | `()` | `deployer` and every initial admin | `AlreadyInitialized`, `InvalidAdmin`, `InvalidThreshold`, `InvalidGovernance`, `InvalidRecoveryAddress`, `ZeroAddress` | Initializes the contract, admin multisig, governance contract, and backup recovery address. Can only be called once. |
 | `is_initialized` | None | `bool` | None | None | Returns whether initialization has completed. |
 | `get_admin` | None | `Vec<Address>` | None | `NotInitialized` | Returns the current admin set. |
@@ -559,7 +562,7 @@ pub struct AdminTransferred {
 | Function | Inputs | Output | Auth / Guard | Error Panics (`GovernanceError`) | Description |
 |---|---|---|---|---|---|
 | `supports_interface` | `version: u32` | `bool` | None | None | Returns whether the contract supports the requested interface version. |
-| `init` | `deployer: Address`, `admins: Vec<Address>`, `threshold: u32`, `recovery_address: Address` | `()` | `deployer` and every initial admin | `AlreadyInitialized`, `InvalidAdmin`, `InvalidThreshold`, `InvalidRecoveryAddress` | Initializes the governance contract and its admin multisig. |
+| `init` | `deployer: Address`, `admins: Vec<Address>`, `threshold: u32`, `recovery_address: Address` | `()` | `deployer` and every initial admin | `AlreadyInitialized`, `InvalidAdmin`, `InvalidThreshold`, `InvalidRecoveryAddress` | Initializes the governance contract, admin multisig, and backup recovery address. |
 | `is_initialized` | None | `bool` | None | None | Returns `true` if initialization has been completed. |
 | `get_admin` | None | `Vec<Address>` | None | `NotInitialized` | Returns the current admin set. |
 | `get_threshold` | None | `u32` | None | `NotInitialized` | Returns the configured admin multisig threshold. |
