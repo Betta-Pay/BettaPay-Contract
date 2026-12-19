@@ -45,6 +45,7 @@ enum ProbeStorageKey {
 /// surfaces as a host error rather than as `false` here. Callers should
 /// document that behavior in tests; it is the protocol's own guard against
 /// upgrading to Wasm that was never staged on-chain.
+#[must_use]
 pub fn probe_supports_interface(env: &Env, new_wasm_hash: &BytesN<32>, version: u32) -> bool {
     let nonce: u64 = env
         .storage()

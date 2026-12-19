@@ -139,6 +139,44 @@ fn governance_rejects_double_initialization() {
 }
 
 #[test]
+fn init_rejects_zero_deployer_address() {
+    let env = Env::default();
+    env.mock_all_auths();
+    let admin = Address::generate(&env);
+    let recovery = Address::generate(&env);
+    let contract_id = env.register_contract(None, GovernanceContract);
+    let client = GovernanceContractClient::new(&env, &contract_id);
+    let zero_deployer = bettapay_common::storage::zero_address(&env);
+
+    let result = client.try_init(&zero_deployer, &vec![&env, admin], &1, &recovery);
+    assert_eq!(
+        result.unwrap_err().unwrap(),
+        GovernanceError::InvalidAdmin.into(),
+        "init must reject zero deployer address"
+    );
+    assert!(!client.is_initialized());
+}
+
+#[test]
+fn init_rejects_zero_recovery_address() {
+    let env = Env::default();
+    env.mock_all_auths();
+    let admin = Address::generate(&env);
+    let deployer = Address::generate(&env);
+    let contract_id = env.register_contract(None, GovernanceContract);
+    let client = GovernanceContractClient::new(&env, &contract_id);
+    let zero_recovery = bettapay_common::storage::zero_address(&env);
+
+    let result = client.try_init(&deployer, &vec![&env, admin], &1, &zero_recovery);
+    assert_eq!(
+        result.unwrap_err().unwrap(),
+        GovernanceError::InvalidRecoveryAddress.into(),
+        "init must reject zero recovery address"
+    );
+    assert!(!client.is_initialized());
+}
+
+#[test]
 fn init_rejects_recovery_address_that_is_an_admin() {
     let env = Env::default();
     env.mock_all_auths();
