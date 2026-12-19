@@ -295,7 +295,7 @@ mod tests {
 
     #[test]
     fn bps_new_value_and_conversions_cover_zero_and_u32_max() {
-        for value in [0u32, u32::MAX] {
+        for value in [0u32, crate::constants::MAX_FEE_BPS, u32::MAX] {
             let bps = Bps::new(value);
 
             assert_eq!(bps.value(), value);
@@ -303,6 +303,25 @@ mod tests {
             assert_eq!(u32::from(bps), value);
             assert_eq!(Bps::from(value), bps);
         }
+    }
+
+    #[test]
+    fn bps_calculate_fee_ceil_covers_zero_and_max_fee_rates() {
+        assert_eq!(Bps::new(0).calculate_fee_ceil(i128::MAX), Some(0));
+        assert_eq!(
+            Bps::new(crate::constants::MAX_FEE_BPS).calculate_fee_ceil(1),
+            Some(1)
+        );
+        assert_eq!(
+            Bps::new(crate::constants::MAX_FEE_BPS).calculate_fee_ceil(10_000),
+            Some(5_000)
+        );
+    }
+
+    #[test]
+    fn bps_calculate_fee_ceil_returns_none_on_multiplication_or_rounding_overflow() {
+        assert_eq!(Bps::new(u32::MAX).calculate_fee_ceil(i128::MAX), None);
+        assert_eq!(Bps::new(1).calculate_fee_ceil(i128::MAX - 5_000), None);
     }
 
     #[test]
