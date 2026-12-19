@@ -362,6 +362,27 @@ mod tests {
     }
 
     #[test]
+    fn bump_instance_ttl_does_not_extend_ttl_above_threshold() {
+        let env = Env::default();
+        let contract_id = env.register_contract(None, DummyContract);
+
+        env.as_contract(&contract_id, || {
+            env.storage()
+                .instance()
+                .extend_ttl(TTL_BUMP_LEDGERS, TTL_BUMP_LEDGERS);
+        });
+
+        let ttl_before = env.as_contract(&contract_id, || env.storage().instance().get_ttl());
+        assert!(ttl_before >= TTL_BUMP_LEDGERS);
+
+        env.as_contract(&contract_id, || bump_instance_ttl(&env));
+
+        let ttl_after = env.as_contract(&contract_id, || env.storage().instance().get_ttl());
+        assert_eq!(ttl_after, ttl_before);
+        assert!(ttl_after >= TTL_BUMP_LEDGERS);
+    }
+
+    #[test]
     fn apply_pause_and_unpause_update_state_and_emit_canonical_events() {
         let env = Env::default();
         let contract_id = env.register_contract(None, DummyContract);
@@ -425,12 +446,37 @@ mod tests {
     }
 
     #[test]
-    fn primary_admin_returns_first_entry() {
+    fn primary_admin_returns_first_entry_from_two_admins() {
         let env = Env::default();
         let a1 = Address::generate(&env);
         let a2 = Address::generate(&env);
         let admins = vec![&env, a1.clone(), a2];
         assert_eq!(primary_admin(&admins), Some(a1));
+    }
+
+    #[test]
+    fn primary_admin_returns_only_entry() {
+        let env = Env::default();
+        let admin = Address::generate(&env);
+        let admins = vec![&env, admin.clone()];
+
+        assert_eq!(primary_admin(&admins), Some(admin));
+    }
+
+    #[test]
+    fn primary_admin_returns_first_entry_from_five_admins() {
+        let env = Env::default();
+        let first = Address::generate(&env);
+        let admins = vec![
+            &env,
+            first.clone(),
+            Address::generate(&env),
+            Address::generate(&env),
+            Address::generate(&env),
+            Address::generate(&env),
+        ];
+
+        assert_eq!(primary_admin(&admins), Some(first));
     }
 
     #[test]

@@ -82,8 +82,12 @@ pub fn probe_supports_interface(env: &Env, new_wasm_hash: &BytesN<32>, version: 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use soroban_sdk::contract;
     use soroban_sdk::testutils::Ledger;
     use soroban_sdk::Bytes;
+
+    #[contract]
+    struct DummyContract;
 
     fn settlement_wasm(env: &Env) -> Bytes {
         Bytes::from_slice(
@@ -95,33 +99,39 @@ mod tests {
     #[test]
     fn probe_supports_interface_returns_true_for_supported_version() {
         let env = Env::default();
+        let contract_id = env.register_contract(None, DummyContract);
         let wasm_hash = env.deployer().upload_contract_wasm(settlement_wasm(&env));
 
-        assert!(probe_supports_interface(&env, &wasm_hash, 1));
+        env.as_contract(&contract_id, || {
+            assert!(probe_supports_interface(&env, &wasm_hash, 1));
+        });
     }
 
     #[test]
     fn probe_supports_interface_returns_false_for_unsupported_version() {
         let env = Env::default();
+        let contract_id = env.register_contract(None, DummyContract);
         let wasm_hash = env.deployer().upload_contract_wasm(settlement_wasm(&env));
 
-        assert!(!probe_supports_interface(&env, &wasm_hash, 2));
+        env.as_contract(&contract_id, || {
+            assert!(!probe_supports_interface(&env, &wasm_hash, 2));
+        });
     }
 
     #[test]
     fn probe_supports_interface_returns_false_when_export_is_missing() {
         let env = Env::default();
+        let contract_id = env.register_contract(None, DummyContract);
         let empty_wasm = Bytes::from_slice(&env, &[]);
         let wasm_hash = env.deployer().upload_contract_wasm(empty_wasm);
 
-        assert!(!probe_supports_interface(&env, &wasm_hash, 1));
+        env.as_contract(&contract_id, || {
+            assert!(!probe_supports_interface(&env, &wasm_hash, 1));
+        });
     }
 
     #[test]
     fn probing_the_same_wasm_does_not_collide() {
-        use soroban_sdk::contract;
-        #[contract]
-        struct DummyContract;
         let env = Env::default();
         let contract_id = env.register_contract(None, DummyContract);
         let wasm_hash = env
