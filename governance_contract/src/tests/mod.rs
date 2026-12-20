@@ -110,7 +110,7 @@ fn executes_contract_wasm_upgrade_successfully() {
 fn governance_rejects_double_initialization() {
     let (env, client, admins, recovery) = setup();
     let deployer = Address::generate(&env);
-    
+
     // Second init attempt should fail with AlreadyInitialized (1) regardless of auth
     let result = client.try_init(&deployer, &admins, &2, &recovery);
     assert_eq!(
@@ -118,7 +118,7 @@ fn governance_rejects_double_initialization() {
         GovernanceError::AlreadyInitialized.into(),
         "Second initialization must return AlreadyInitialized"
     );
-    
+
     // Even with different admins and without auth, should still fail
     let different_admin = Address::generate(&env);
     let different_deployer = Address::generate(&env);
@@ -133,7 +133,7 @@ fn governance_rejects_double_initialization() {
         GovernanceError::AlreadyInitialized.into(),
         "Re-initialization attempt must fail even with different params"
     );
-    
+
     // Original config remains untouched
     assert_eq!(client.get_admin(), admins);
 }
@@ -451,14 +451,6 @@ fn set_fee_config_rejects_signatures_below_threshold_when_not_paused() {
         GovernanceError::Unauthorized.into(),
         "set_fee_config must return Unauthorized (3) when signers below threshold"
     );
-}
-    let cfg = FeeConfig {
-        platform_fee_bps: 120,
-        network_fee_bps: 35,
-    };
-    let single_signer = vec![&env, admins.get(0).unwrap()];
-
-    client.set_fee_config(&single_signer, &cfg);
 }
 
 #[test]
@@ -814,10 +806,7 @@ fn remove_anchor_rejects_missing_paused_and_unauthorized_requests() {
 
     client.pause(&admins);
     let paused = client.try_remove_anchor(&admins, &missing_asset);
-    assert_eq!(
-        paused.unwrap_err().unwrap(),
-        GovernanceError::Paused.into()
-    );
+    assert_eq!(paused.unwrap_err().unwrap(), GovernanceError::Paused.into());
 
     client.unpause(&admins);
     let one_signer = vec![&env, admins.get(0).unwrap()];
@@ -1946,6 +1935,332 @@ fn zero_address_and_empty_string_governance_validation() {
     );
 }
 
+// Issue #1227: init rejects empty/duplicate admins and invalid thresholds
+// -----------------------------------------------------------------------
+
+#[test]
+fn init_rejects_empty_admins_with_invalid_threshold() {
+    let env = Env::default();
+    env.mock_all_auths();
+    let contract_id = env.register_contract(None, GovernanceContract);
+    let client = GovernanceContractClient::new(&env, &contract_id);
+    let deployer = Address::generate(&env);
+    let recovery = Address::generate(&env);
+    let empty: Vec<Address> = Vec::new(&env);
+
+    // Threshold is checked before emptiness: empty + threshold 1 → InvalidThreshold.
+    let result = client.try_init(&deployer, &empty, &1, &recovery);
+    assert_eq!(
+        result.unwrap_err().unwrap(),
+        GovernanceError::InvalidThreshold.into()
+    );
+    assert!(!client.is_initialized());
+}
+
+#[test]
+fn init_rejects_duplicate_admins() {
+    let env = Env::default();
+    env.mock_all_auths();
+    let contract_id = env.register_contract(None, GovernanceContract);
+    let client = GovernanceContractClient::new(&env, &contract_id);
+    let deployer = Address::generate(&env);
+    let recovery = Address::generate(&env);
+    let admin = Address::generate(&env);
+    let admins = vec![&env, admin.clone(), admin];
+
+    let result = client.try_init(&deployer, &admins, &1, &recovery);
+    assert_eq!(
+        result.unwrap_err().unwrap(),
+        GovernanceError::InvalidAdmin.into()
+    );
+    assert!(!client.is_initialized());
+}
+
+#[test]
+fn init_rejects_non_adjacent_duplicate_admins() {
+    let env = Env::default();
+    env.mock_all_auths();
+    let contract_id = env.register_contract(None, GovernanceContract);
+    let client = GovernanceContractClient::new(&env, &contract_id);
+    let deployer = Address::generate(&env);
+    let recovery = Address::generate(&env);
+    let a = Address::generate(&env);
+    let b = Address::generate(&env);
+    let admins = vec![&env, a.clone(), b, a];
+
+    let result = client.try_init(&deployer, &admins, &2, &recovery);
+    assert_eq!(
+        result.unwrap_err().unwrap(),
+        GovernanceError::InvalidAdmin.into()
+    );
+    assert!(!client.is_initialized());
+}
+
+#[test]
+fn init_rejects_zero_threshold_with_typed_error() {
+    let env = Env::default();
+    env.mock_all_auths();
+    let contract_id = env.register_contract(None, GovernanceContract);
+    let client = GovernanceContractClient::new(&env, &contract_id);
+    let deployer = Address::generate(&env);
+    let recovery = Address::generate(&env);
+    let admins = vec![&env, Address::generate(&env)];
+
+    let result = client.try_init(&deployer, &admins, &0, &recovery);
+    assert_eq!(
+        result.unwrap_err().unwrap(),
+        GovernanceError::InvalidThreshold.into()
+    );
+    assert!(!client.is_initialized());
+}
+
+#[test]
+fn init_rejects_threshold_above_admin_count() {
+    let env = Env::default();
+    env.mock_all_auths();
+    let contract_id = env.register_contract(None, GovernanceContract);
+    let client = GovernanceContractClient::new(&env, &contract_id);
+    let deployer = Address::generate(&env);
+    let recovery = Address::generate(&env);
+    let admins = vec![&env, Address::generate(&env), Address::generate(&env)];
+
+    let result = client.try_init(&deployer, &admins, &3, &recovery);
+    assert_eq!(
+        result.unwrap_err().unwrap(),
+        GovernanceError::InvalidThreshold.into()
+    );
+    assert!(!client.is_initialized());
+}
+
+// -----------------------------------------------------------------------
+// Issue #1230: set_fee_config MIN/MAX/sum boundaries
+// -----------------------------------------------------------------------
+
+fn assert_fee_rejected_unchanged(
+    env: &Env,
+    client: &GovernanceContractClient,
+    admins: &Vec<Address>,
+    previous: &FeeConfig,
+    invalid: FeeConfig,
+) {
+    let before = env.events().all().len();
+    let result = client.try_set_fee_config(admins, &invalid);
+    assert_eq!(
+        result.unwrap_err().unwrap(),
+        GovernanceError::InvalidFeeBps.into()
+    );
+    assert_eq!(
+        env.events().all().len(),
+        before,
+        "invalid fee must emit no event"
+    );
+    let stored = client.get_fee_config().expect("previous remains");
+    assert_eq!(stored.platform_fee_bps, previous.platform_fee_bps);
+    assert_eq!(stored.network_fee_bps, previous.network_fee_bps);
+}
+
+#[test]
+fn set_fee_config_boundary_matrix_platform_and_network() {
+    let (env, client, admins, _) = setup();
+    let previous = FeeConfig {
+        platform_fee_bps: MIN_FEE_BPS,
+        network_fee_bps: MIN_FEE_BPS,
+    };
+    client.set_fee_config(&admins, &previous);
+
+    assert_fee_rejected_unchanged(
+        &env,
+        &client,
+        &admins,
+        &previous,
+        FeeConfig {
+            platform_fee_bps: MIN_FEE_BPS - 1,
+            network_fee_bps: MIN_FEE_BPS,
+        },
+    );
+    assert_fee_rejected_unchanged(
+        &env,
+        &client,
+        &admins,
+        &previous,
+        FeeConfig {
+            platform_fee_bps: MIN_FEE_BPS,
+            network_fee_bps: MIN_FEE_BPS - 1,
+        },
+    );
+    assert_fee_rejected_unchanged(
+        &env,
+        &client,
+        &admins,
+        &previous,
+        FeeConfig {
+            platform_fee_bps: MAX_FEE_BPS + 1,
+            network_fee_bps: MIN_FEE_BPS,
+        },
+    );
+    assert_fee_rejected_unchanged(
+        &env,
+        &client,
+        &admins,
+        &previous,
+        FeeConfig {
+            platform_fee_bps: MIN_FEE_BPS,
+            network_fee_bps: MAX_FEE_BPS + 1,
+        },
+    );
+    // Sum > BPS_DENOMINATOR; with current MAX_FEE_BPS this also exceeds an
+    // individual max, but still must reject without emitting or overwriting.
+    assert_fee_rejected_unchanged(
+        &env,
+        &client,
+        &admins,
+        &previous,
+        FeeConfig {
+            platform_fee_bps: MAX_FEE_BPS,
+            network_fee_bps: MAX_FEE_BPS + 1,
+        },
+    );
+
+    assert!(client
+        .try_set_fee_config(
+            &admins,
+            &FeeConfig {
+                platform_fee_bps: MIN_FEE_BPS,
+                network_fee_bps: MIN_FEE_BPS,
+            },
+        )
+        .is_ok());
+    assert!(client
+        .try_set_fee_config(
+            &admins,
+            &FeeConfig {
+                platform_fee_bps: MAX_FEE_BPS,
+                network_fee_bps: MAX_FEE_BPS,
+            },
+        )
+        .is_ok());
+}
+
+// -----------------------------------------------------------------------
+// Issue #1232: upsert_anchor / get_anchor overwrite + TTL + event payload
+// -----------------------------------------------------------------------
+
+#[test]
+fn upsert_anchor_get_overwrite_ttl_and_event_payload() {
+    let (env, client, admins, _) = setup();
+    let asset = Address::generate(&env);
+    let anchor_one = Address::generate(&env);
+    let anchor_two = Address::generate(&env);
+
+    let before = env.events().all().len();
+    client.upsert_anchor(&admins, &asset, &anchor_one);
+    assert_eq!(client.get_anchor(&asset), Some(anchor_one.clone()));
+
+    let events = env.events().all();
+    assert_eq!(events.len(), before + 1);
+    let (_id, topics, data) = events.get(before).unwrap();
+    assert_eq!(
+        Symbol::from_val(&env, &topics.get(0).unwrap()),
+        Symbol::new(&env, events::ANCHOR_UPSERTED_EVENT)
+    );
+    assert_eq!(Address::from_val(&env, &topics.get(1).unwrap()), asset);
+    let (old, cur): (Option<Address>, Address) = FromVal::from_val(&env, &data);
+    assert_eq!(old, None);
+    assert_eq!(cur, anchor_one);
+
+    // Decay persistent TTL below threshold so the next upsert's extend_ttl
+    // writes, while keeping the contract instance live across the advance.
+    let advance = ANCHOR_TTL_BUMP - ANCHOR_TTL_THRESHOLD + 1;
+    let instance_ttl = advance + READ_INSTANCE_TTL_BUMP;
+    env.as_contract(&client.address, || {
+        env.storage()
+            .instance()
+            .extend_ttl(instance_ttl, instance_ttl);
+    });
+    env.ledger().with_mut(|l| {
+        l.sequence_number += advance;
+    });
+    let ttl_before = env.as_contract(&client.address, || {
+        env.storage()
+            .persistent()
+            .get_ttl(&DataKey::Anchor(asset.clone()))
+    });
+    assert!(
+        ttl_before < ANCHOR_TTL_THRESHOLD,
+        "TTL must be below threshold before overwrite bump"
+    );
+
+    let before_overwrite = env.events().all().len();
+    client.upsert_anchor(&admins, &asset, &anchor_two);
+    assert_eq!(client.get_anchor(&asset), Some(anchor_two.clone()));
+
+    let ttl_after = env.as_contract(&client.address, || {
+        env.storage()
+            .persistent()
+            .get_ttl(&DataKey::Anchor(asset.clone()))
+    });
+    assert!(
+        ttl_after >= ANCHOR_TTL_BUMP,
+        "overwrite must extend TTL to at least ANCHOR_TTL_BUMP"
+    );
+
+    let (_id, topics, data) = env.events().all().get(before_overwrite).unwrap();
+    assert_eq!(
+        Symbol::from_val(&env, &topics.get(0).unwrap()),
+        Symbol::new(&env, events::ANCHOR_UPSERTED_EVENT)
+    );
+    let (old, cur): (Option<Address>, Address) = FromVal::from_val(&env, &data);
+    assert_eq!(old, Some(anchor_one));
+    assert_eq!(cur, anchor_two);
+}
+
+// -----------------------------------------------------------------------
+// Issue #1234: update_system_param same-value extends TTL, suppresses event
+// -----------------------------------------------------------------------
+
+#[test]
+fn update_system_param_same_value_extends_ttl_without_event() {
+    let (env, client, admins, _) = setup();
+    let key = Symbol::new(&env, "max_settle");
+    client.update_system_param(&admins, &key, &1440);
+
+    let advance = SYSTEM_PARAM_TTL_BUMP - SYSTEM_PARAM_TTL_THRESHOLD + 1;
+    let instance_ttl = advance + READ_INSTANCE_TTL_BUMP;
+    env.as_contract(&client.address, || {
+        env.storage()
+            .instance()
+            .extend_ttl(instance_ttl, instance_ttl);
+    });
+    env.ledger().with_mut(|l| {
+        l.sequence_number += advance;
+    });
+    let storage_key = DataKey::SystemParam(key.clone());
+    let ttl_before = env.as_contract(&client.address, || {
+        env.storage().persistent().get_ttl(&storage_key)
+    });
+    assert!(
+        ttl_before < SYSTEM_PARAM_TTL_THRESHOLD,
+        "TTL must be below threshold before same-value bump"
+    );
+
+    let before = env.events().all().len();
+    client.update_system_param(&admins, &key, &1440);
+    assert_eq!(
+        env.events().all().len(),
+        before,
+        "same-value update must suppress SYS_PARAM_UPDATED_EVENT"
+    );
+
+    let ttl_after = env.as_contract(&client.address, || {
+        env.storage().persistent().get_ttl(&storage_key)
+    });
+    assert!(
+        ttl_after >= SYSTEM_PARAM_TTL_BUMP,
+        "same-value update must still extend TTL"
+    );
+    assert_eq!(client.get_system_param(&key), Some(1440));
+}
+
 #[test]
 fn governance_get_deployer_returns_deployer_address() {
     let env = Env::default();
@@ -2414,7 +2729,7 @@ fn upgrade_rejects_unauthorized_signers() {
     let non_admin1 = Address::generate(&env);
     let non_admin2 = Address::generate(&env);
     let unauthorized_signers = vec![&env, non_admin1, non_admin2];
-    
+
     // Upload a dummy WASM hash (won't reach interface check due to auth failure)
     let dummy_hash = upload_test_wasm(&env);
 
@@ -2507,22 +2822,20 @@ fn upgrade_accepts_wasm_implementing_required_interface() {
     // and using its WASM hash, which we know implements the required interface.
     let (env, client, admins, _recovery) = setup();
 
-    // Deploy a second governance instance to get a valid WASM hash
+    // Deploy a second governance instance; the test host has no
+    // `from_contract_id`, so this checks the interface probe used by upgrade.
     let second_instance = env.register_contract(None, GovernanceContract);
     let second_client = GovernanceContractClient::new(&env, &second_instance);
-    
-    // Get the WASM hash from the deployed instance
-    let wasm_hash = env.deployer().from_contract_id(&second_instance);
 
     // The upgrade should succeed because the WASM implements supports_interface(1)
     // Note: In the test environment, upgrade replaces the contract but we can't
     // easily extract the actual WASM hash. Instead, we verify the upgrade path
     // doesn't panic and the contract remains operational.
-    
+
     // For this test, we'll verify the interface check logic by confirming
     // that a contract with the interface can be deployed and queried
     assert!(second_client.supports_interface(&SUPPORTED_INTERFACE_VERSION));
-    
+
     // The original contract also implements the interface
     assert!(client.supports_interface(&SUPPORTED_INTERFACE_VERSION));
 }
@@ -2536,17 +2849,17 @@ fn upgrade_process_validates_interface_before_accepting_wasm() {
     // the interface check) to confirm rejection, then verify the contract
     // remains operational.
     let (env, client, admins, _recovery) = setup();
-    
+
     // Empty WASM has no exports, so it fails the interface check
     let invalid_wasm = upload_test_wasm(&env);
-    
+
     // Upgrade should reject the WASM
     let result = client.try_upgrade(&admins, &invalid_wasm);
     assert!(
         result.is_err(),
         "upgrade must reject WASM without supports_interface"
     );
-    
+
     // Contract remains functional after rejection
     assert_eq!(client.get_admin(), admins);
     assert!(client.supports_interface(&SUPPORTED_INTERFACE_VERSION));
