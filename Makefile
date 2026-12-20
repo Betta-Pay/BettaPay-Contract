@@ -56,7 +56,7 @@ shellcheck:
 fmt:
 	cargo fmt --all --check
 
-test:
+test: build
 	cargo test --workspace
 	cargo test --workspace --release
 
