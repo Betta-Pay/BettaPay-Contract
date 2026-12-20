@@ -16,10 +16,23 @@ if README_DOC="$TEST_ROOT/README.md" bash "$CHECK_SCRIPT" >/dev/null 2>&1; then
   exit 1
 fi
 
+sed 's/`InvalidAdmin`/`InvalidAddress`/' "${ROOT_DIR}/README.md" >"$TEST_ROOT/README.md"
+if README_DOC="$TEST_ROOT/README.md" bash "$CHECK_SCRIPT" >/dev/null 2>&1; then
+  echo "README API docs test failed: renamed error name was accepted" >&2
+  exit 1
+fi
+
 sed 's/| `upsert_anchor` | `signers: Vec<Address>`, `asset: Address`, `anchor: Address` | `()` | Stored Admin multisig, not paused | `NotInitialized`, `Paused`, `Unauthorized`, `InvalidAdmin`/| `upsert_anchor` | `signers: Vec<Address>`, `asset: Address`, `anchor: Address` | `()` | Stored Admin multisig, not paused | `NotInitialized`, `Paused`, `Unauthorized`, `ZeroAddress`/' \
   "${ROOT_DIR}/README.md" >"$TEST_ROOT/README.md"
 if README_DOC="$TEST_ROOT/README.md" bash "$CHECK_SCRIPT" >/dev/null 2>&1; then
   echo "README API docs test failed: invalid governance error was accepted" >&2
+  exit 1
+fi
+
+sed 's/| `get_effective_rule`|/| `get_effective_config`|/' \
+  "${ROOT_DIR}/README.md" >"$TEST_ROOT/README.md"
+if README_DOC="$TEST_ROOT/README.md" bash "$CHECK_SCRIPT" >/dev/null 2>&1; then
+  echo "README API docs test failed: stale method name was accepted" >&2
   exit 1
 fi
 
